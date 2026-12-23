@@ -1,8 +1,8 @@
 name: Live
 
 # The action as a user runs it, on a real Dev Hub. Started by hand: each run
-# takes one scratch org of the day. The secrets SF_HUB_CLIENT_ID and
-# SF_HUB_JWT_KEY, and the variable SF_HUB_USERNAME, name the Dev Hub.
+# takes one scratch org of the day. The secrets SF_HUB_CLIENT_ID, SF_HUB_JWT_KEY
+# and SF_HUB_USERNAME name the Dev Hub: the log of a public repository shows none.
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
         with:
           hub-client-id: ${{ secrets.SF_HUB_CLIENT_ID }}
           hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}
-          hub-username: ${{ vars.SF_HUB_USERNAME }}
+          hub-username: ${{ secrets.SF_HUB_USERNAME }}
           working-directory: tests/live-project
       - name: The key is not on the runner
         run: |

@@ -19,7 +19,7 @@ steps:
 
 ## Before the first run
 
-1. **The Dev Hub login.** A user for your CI, and an app that lets it sign in with a certificate (the JWT bearer flow). Store the app's consumer key and the private key as repository secrets, and the username as a variable. [How to set it up](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md#jwt-bearer-recommended-for-ci).
+1. **The Dev Hub login.** A user for your CI, and an app that lets it sign in with a certificate (the JWT bearer flow). Store the app's consumer key and the private key as repository secrets, and the username as a variable; in a public repository, as a secret too, since GitHub prints a step's inputs in the log. [How to set it up](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md#jwt-bearer-recommended-for-ci).
 2. **`sandforge.yaml`**, at the root of your project: `npx sandforge env init` writes a first one, and [the guide](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/environments.md) says what goes in it.
 3. **`config/project-scratch-def.json`**, the definition file `sf` creates the org from.
 
