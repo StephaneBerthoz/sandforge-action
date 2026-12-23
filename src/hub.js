@@ -21,7 +21,7 @@ async function sf(args, { cwd, minutes }) {
   if (late) return { ok: false, why: `${command} took too long to answer` };
   const said = err.trim().split('\n').slice(0, 5).join('\n') || 'it printed nothing';
   const why = answer?.message ?? `${command} ended with exit code ${code} and no answer: ${said}`;
-  return { ok: false, why, name: answer?.name, result: answer?.result };
+  return { ok: false, why, name: answer?.name, advice: answer?.actions, result: answer?.result };
 }
 
 export async function signIn(hub, keyFile, { cwd, minutes = 3 }) {
@@ -76,7 +76,8 @@ export async function createScratchOrg(
       `The Dev Hub has no place left for a scratch org (${answer.why}). Delete one in its Active Scratch Orgs, or wait until one expires; the daily count is over the last 24 hours. Then run the job again.`,
     );
   }
-  throw new Refusal(`The scratch org was not created: ${answer.why}`);
+  const advice = (answer.advice ?? []).map((line) => `\n${line}`).join('');
+  throw new Refusal(`The scratch org was not created: ${answer.why}${advice}`);
 }
 
 /**

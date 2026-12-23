@@ -392,6 +392,16 @@ describe('a job that does not go through', () => {
     assert.ok(!j.words().includes('sf data delete record'));
   });
 
+  it('says what sf advises when the org is not created, for an External Client App above all', async () => {
+    const j = job({ world: { appNotCopied: true } });
+    const main = await j.main();
+    assert.equal(main.code, 1);
+    assert.match(
+      errors(main.log).at(-1),
+      /The scratch org was not created: .*Connected App.*SF_SCRATCH_SIGNUP_CONNECTED_APP=PlatformCLI/,
+    );
+  });
+
   it('says what sf printed when it gave no answer', async () => {
     const j = job({ world: { broken: 'org' } });
     const main = await j.main();

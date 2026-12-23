@@ -39,8 +39,10 @@ const FLAGS = {
 };
 
 const answer = (result) => console.log(JSON.stringify({ status: 0, result, warnings: [] }));
-function refuse(name, message, code = 1) {
-  console.log(JSON.stringify({ name, message, exitCode: code, status: code, stack: name }));
+function refuse(name, message, code = 1, actions = []) {
+  console.log(
+    JSON.stringify({ name, message, actions, exitCode: code, status: code, stack: name }),
+  );
   process.exit(code);
 }
 const noSession = (name) =>
@@ -83,6 +85,18 @@ if (command === 'org create scratch') {
     refuse(
       'LIMIT_EXCEEDED',
       'The signup request failed because this organization has reached its active scratch org limit',
+    );
+  }
+  if (world.appNotCopied) {
+    // The Dev Hub is signed in to through an External Client App.
+    refuse(
+      'RemoteOrgSignupFailed',
+      'We encountered a problem while attempting to configure and approve the Connected App for your org.',
+      1,
+      [
+        'See the page of the error codes.',
+        'If your Dev Hub is authenticated via an External Client App (ECA), set these environment variables:\n\nSF_SCRATCH_SIGNUP_CONNECTED_APP=PlatformCLI',
+      ],
     );
   }
   const username = world.namesItself ?? flags['--username'];
