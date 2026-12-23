@@ -61,11 +61,11 @@ async function post() {
 
   // Named before anything is tried: a runner that dies here leaves its name in the log.
   say(`Deleting the scratch org ${username}.`);
-  // An input read again as empty leaves the session of the main step, good for a while.
+  // Asked for only when sf's session fails. With the input read again as empty, that session is all there is.
   const signInAgain = async (minutes) =>
     key
       ? withKeyFile(readKey(key), temp, (file) => signIn(hub, file, { cwd: temp, minutes }))
-      : { ok: true };
+      : { ok: false };
   const end = await deleteScratchOrg(
     { hubUsername: hub.username, username },
     { cwd: temp, deadline: Date.now() + DELETE_MS, signInAgain },

@@ -116,13 +116,13 @@ async function lookUp(hubUsername, username, { cwd, minutes }) {
     sf(['data', 'query', '--target-org', hubUsername, '--query', soql], { cwd, minutes });
   // The query sf itself finds the org to delete by.
   const active = await ask(`SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '${username}'`);
-  if (!active.ok) return { why: active.why };
+  if (!active.ok) return { failed: true, why: active.why };
   const id = active.result?.records?.[0]?.Id;
   if (id) return { id };
   const asked = await ask(
     "SELECT Username, SignupUsername FROM ScratchOrgInfo WHERE Status IN ('New', 'Creating') AND CreatedDate = LAST_N_DAYS:1",
   );
-  if (!asked.ok) return { why: asked.why };
+  if (!asked.ok) return { failed: true, why: asked.why };
   const making = (asked.result?.records ?? []).map((row) =>
     [row.Username, row.SignupUsername].filter(Boolean).map((name) => name.toLowerCase()),
   );
@@ -140,6 +140,9 @@ async function lookUp(hubUsername, username, { cwd, minutes }) {
  * Deletes the org, waiting for the Dev Hub to finish one a cancelled job left
  * in the making. Whatever fails is tried again until the deadline.
  *
+ * `signInAgain` signs in with the key. It is called only once the session sf
+ * holds from the start of the job failed: the key stays out of the disk else.
+ *
  * @returns {Promise<{ deleted?: true, absent?: true, why?: string }>} Why it
  *   may still be there, when it may.
  */
@@ -149,32 +152,31 @@ export async function deleteScratchOrg(
 ) {
   // The last command started before the deadline ends soon after it.
   const minutes = () => Math.min(0.75, Math.max(0.1, (deadline - Date.now()) / 60_000));
-  let signedIn = false;
+  let signedInAgain = false;
   let absent = 0;
   let why = 'the Dev Hub was not asked in time';
   while (Date.now() < deadline) {
-    if (!signedIn) {
+    const seen = await lookUp(hubUsername, username, { cwd, minutes: minutes() });
+    // A request sent as the job was cut shows a moment later: one look is not enough.
+    if (seen.absent && ++absent === 2) return { absent: true };
+    if (!seen.absent) absent = 0;
+    if (seen.why) why = seen.why;
+    if (seen.failed && !signedInAgain) {
       const session = await signInAgain(minutes());
-      signedIn = session.ok;
-      if (!signedIn) why = session.why;
+      signedInAgain = session.ok;
+      if (signedInAgain) continue;
+      why = session.why ?? why;
     }
-    if (signedIn) {
-      const seen = await lookUp(hubUsername, username, { cwd, minutes: minutes() });
-      // A request sent as the job was cut shows a moment later: one look is not enough.
-      if (seen.absent && ++absent === 2) return { absent: true };
-      if (!seen.absent) absent = 0;
-      if (seen.why) why = seen.why;
-      if (seen.id) {
-        const gone = await sf(
-          [
-            ...['data', 'delete', 'record', '--target-org', hubUsername],
-            ...['--sobject', 'ActiveScratchOrg', '--record-id', seen.id],
-          ],
-          { cwd, minutes: minutes() },
-        );
-        if (gone.ok) return { deleted: true };
-        why = gone.why;
-      }
+    if (seen.id) {
+      const gone = await sf(
+        [
+          ...['data', 'delete', 'record', '--target-org', hubUsername],
+          ...['--sobject', 'ActiveScratchOrg', '--record-id', seen.id],
+        ],
+        { cwd, minutes: minutes() },
+      );
+      if (gone.ok) return { deleted: true };
+      why = gone.why;
     }
     await pause(seconds * 1000);
   }

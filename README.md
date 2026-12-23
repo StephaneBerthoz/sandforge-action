@@ -70,12 +70,14 @@ On `pull_request_target` and `workflow_run`, GitHub does give your secrets to a 
 
 ## What becomes of your key
 
-- It is written to a file only while `sf` signs in to the Dev Hub and to the new org. The file is readable by the runner's user alone, in a folder of its own under `RUNNER_TEMP`, and it is removed before your metadata is deployed, your data loaded and your tests run. The end of the job writes it again for the time of one login, to delete the org.
+- It is written to a file only while `sf` signs in to the Dev Hub and to the new org. The file is readable by the runner's user alone, in a folder of its own under `RUNNER_TEMP`, and it is removed before your metadata is deployed, your data loaded and your tests run.
+- The end of the job deletes the org through the session `sf` already holds. The key is written again only when that session fails, for the time of one login.
 - A cancelled job removes it too, and the end of the job looks for what a killed step left.
-- It is never on a command line, in the environment of a program this action starts, in an output, or in the log.
+- This action puts it on no command line, in no output and in no line of the log, and starts no program with it in its environment.
 
-Two things to know:
+Three things to know:
 
+- GitHub itself hands the key to this action in its environment, when it starts and again at the end of the job, and a program that runs as the same user can read it there. So put this step before those that run your project's own code, `npm ci` included; and know that what your tests leave running can read the key at the end of the job.
 - `sf`'s own sessions, for the Dev Hub and for the new org, stay on the runner until the end of the job: `sf org display` needs both. They end by themselves after a while, two hours without use by default; with the key gone, `sf` cannot renew one your tests left that long.
 - Whoever can push a branch to your repository can change the workflow, and so read its secrets. That is how GitHub works, with or without this action. Give the CI user of your Dev Hub the rights to manage scratch orgs, and no more.
 
@@ -89,7 +91,6 @@ Two things to know:
 ## Good to know
 
 - It runs on Linux and macOS runners, with Node 22.20 or later, or 24.5 or later. `ubuntu-latest` has it; elsewhere, put `actions/setup-node` first.
-- Put it before the steps that run your project's own code, such as `npm ci`.
 - On a self-hosted runner, give each runner a user of its own: `sf` keeps its sessions by user, and a job closes those it opened, the Dev Hub's included.
 - `@v1` moves with each fix. Name a commit instead to hold one version.
 - To open an org you kept, sign in from your machine with the same app: `sf org login jwt --username <username> --client-id <consumer key> --jwt-key-file server.key --instance-url https://test.salesforce.com`.

@@ -35,13 +35,7 @@ const READY = [
   'sf project deploy start',
   'npx -y sandforge@1.93.0 env apply',
 ];
-const DELETED = [
-  'sf org login jwt',
-  'sf data query',
-  'sf data delete record',
-  'sf org logout',
-  'sf org logout',
-];
+const DELETED = ['sf data query', 'sf data delete record', 'sf org logout', 'sf org logout'];
 
 describe('a pull request of the repository', () => {
   it('gets a scratch org with its metadata and its data, deleted at the end of the job', async () => {
@@ -151,6 +145,22 @@ describe('the key of the Dev Hub', () => {
     }
     const [login] = calls.filter((call) => call.args.includes('jwt'));
     assert.ok(flag(login, '--jwt-key-file').startsWith(j.at('temp')));
+  });
+
+  it('is written again at the end of the job only when the session of sf is refused', async () => {
+    const j = job();
+    const { outputs } = await j.main();
+    const before = j.calls().length;
+    j.change({ sessions: { [outputs.username]: {} } });
+    await j.post();
+    const [asked, login, ...others] = j.calls().slice(before);
+    assert.deepEqual(asked.args.slice(0, 2), ['data', 'query']);
+    assert.deepEqual(login.args.slice(0, 3), ['org', 'login', 'jwt']);
+    assert.equal(login.key.text, KEY);
+    assert.equal(login.key.mode, '600');
+    for (const call of [asked, ...others]) assert.equal(call.key, undefined);
+    assert.deepEqual(j.world().orgs, []);
+    assert.deepEqual(j.filesWithKey(), []);
   });
 
   it('is in no argument, no environment, no output and no state', async () => {
@@ -290,6 +300,7 @@ describe('a job that does not go through', () => {
   it('says which org may be left, and until when, when it cannot be deleted', async () => {
     const j = job();
     const { outputs } = await j.main();
+    j.change({ sessions: {} });
     const post = await j.post({ 'INPUT_HUB-JWT-KEY': 'not a key at all' });
     assert.equal(post.code, 0);
     assert.match(

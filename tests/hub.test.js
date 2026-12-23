@@ -7,14 +7,21 @@ const username = 'sandforge-ci-0123456789abcdef01234567@example.com';
 const org = { id: '2SR000000000001AAA', username, status: 'Active' };
 const jobs = [];
 
+const noNeed = async () => assert.fail('the key is not needed: sf holds a session');
+
 /** Deletes the org of a world of its own, in little time. */
-async function deleteIn(world, { signInAgain = async () => ({ ok: true }), ms = 1_500 } = {}) {
+async function deleteIn(world, { signInAgain = noNeed, ms = 1_500 } = {}) {
   const j = new Job({ world: { sessions: { [HUB]: {} }, orgs: [], ...world } });
   jobs.push(j);
   Object.assign(process.env, { PATH: j.env.PATH, WORLD: j.env.WORLD });
   const end = await deleteScratchOrg(
     { hubUsername: HUB, username },
-    { cwd: j.at('temp'), deadline: Date.now() + ms, seconds: 0.05, signInAgain },
+    {
+      cwd: j.at('temp'),
+      deadline: Date.now() + ms,
+      seconds: 0.05,
+      signInAgain: () => signInAgain(j),
+    },
   );
   return { end, j };
 }
@@ -65,22 +72,27 @@ it('says there is none only once the Dev Hub said so twice', async () => {
 });
 
 it('never takes a Dev Hub that does not answer for one that holds no org', async () => {
-  const { end } = await deleteIn({ orgs: [org], queriesRefused: true });
+  const signInAgain = async () => ({ ok: true });
+  const { end } = await deleteIn({ orgs: [org], queriesRefused: true }, { signInAgain });
   assert.deepEqual(end, { why: "sObject type 'ActiveScratchOrg' is not supported." });
 });
 
-it('signs in again after a login that failed', async () => {
+it('signs in again once the session of sf is refused, and again after a login that failed', async () => {
   let asked = 0;
-  const signInAgain = async () =>
-    (asked += 1) < 3 ? { ok: false, why: 'no answer' } : { ok: true };
-  const { end } = await deleteIn({ orgs: [org] }, { signInAgain, ms: 5_000 });
+  const signInAgain = async (j) => {
+    if ((asked += 1) < 3) return { ok: false, why: 'no answer' };
+    j.change({ sessions: { [HUB]: {} } });
+    return { ok: true };
+  };
+  const { end } = await deleteIn({ sessions: {}, orgs: [org] }, { signInAgain, ms: 5_000 });
   assert.equal(asked, 3);
   assert.deepEqual(end, { deleted: true });
 });
 
 it('gives the reason of the last login when none went through', async () => {
   const signInAgain = async () => ({ ok: false, why: 'the login was refused' });
-  assert.deepEqual((await deleteIn({ orgs: [org] }, { signInAgain, ms: 200 })).end, {
+  const world = { sessions: {}, orgs: [org] };
+  assert.deepEqual((await deleteIn(world, { signInAgain, ms: 200 })).end, {
     why: 'the login was refused',
   });
 });

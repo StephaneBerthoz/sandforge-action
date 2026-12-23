@@ -1,7 +1,9 @@
 /**
- * The private key of the Dev Hub's app. It is on disk only while sf signs in
- * with it, in a folder of its own, and nowhere else: not on a command line,
- * not in the environment of a program, not in an output nor a state.
+ * The private key of the Dev Hub's app. This action puts it on disk only while
+ * sf signs in with it, in a folder of its own, and nowhere else: not on a
+ * command line, not in the environment of a program it starts, not in an
+ * output nor a state. The runner puts it in the environment of the action
+ * itself, at its start and at the end of the job.
  */
 
 import { createPrivateKey } from 'node:crypto';

@@ -192,6 +192,11 @@ export class Job {
     return JSON.parse(readFileSync(this.at('world', 'world.json'), 'utf8'));
   }
 
+  /** What a later step, or the time that passed, made of the orgs and the sessions. */
+  change(fields) {
+    writeFileSync(this.at('world', 'world.json'), JSON.stringify({ ...this.world(), ...fields }));
+  }
+
   /** The files that hold a part of the key, the record of the calls aside. */
   filesWithKey() {
     const found = [];
