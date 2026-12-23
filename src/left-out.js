@@ -49,6 +49,26 @@ function ofLoad(answer) {
   return [...removed, ...refused];
 }
 
+const NOT_TAKEN = {
+  absent: 'the org does not have it',
+  hidden: 'the org hides it from its admin',
+  'not-creatable': 'the admin of the org may not set it',
+  unclassified: 'the org does not have it, or hides it from its admin',
+};
+
+/** A clone from another org: the fields that share an object and a reason, together. */
+function ofClone(answer) {
+  const alike = Map.groupBy(
+    list(answer?.result?.fieldsNotWritten),
+    ({ objectApiName, reason }) => `${objectApiName} ${reason}`,
+  );
+  return [...alike.values()].map((entries) => ({
+    object: entries[0].objectApiName,
+    fields: entries.map(({ field }) => field),
+    why: NOT_TAKEN[entries[0].reason] ?? entries[0].reason,
+  }));
+}
+
 /**
  * @param {string} printed What `env apply --json` printed on stdout.
  * @returns {string | undefined} What to warn of, in words; undefined when no field was left out.
@@ -59,6 +79,7 @@ export function leftOut(printed) {
     found = list(JSON.parse(printed).steps).flatMap(({ answer }) => [
       ...ofSeed(answer),
       ...ofLoad(answer),
+      ...ofClone(answer),
     ]);
   } catch {
     return "SandForge's answer could not be read: whether it left a field empty in the records it wrote is not known.";

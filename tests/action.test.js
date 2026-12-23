@@ -246,6 +246,29 @@ describe('the fields of the project', () => {
     }
   });
 
+  it('are named of records cloned from another org, together where one reason holds for several', async () => {
+    const left = (objectApiName, field, reason, rows) => ({ objectApiName, field, reason, rows });
+    const fieldsNotWritten = [
+      left('Account', 'Region__c', 'hidden', 12),
+      left('Account', 'Legacy__c', 'absent', 3),
+      left('Account', 'Tier__c', 'hidden', 1),
+      left('Case', 'Score__c', 'not-creatable', 2),
+      left('Case', 'Kind__c', 'unclassified', 2),
+      left('Case', 'Later__c', 'a-reason-of-a-later-version', 2),
+    ];
+    const answer = { tool: 'sandforge-clone', result: { successCount: 14, fieldsNotWritten } };
+    const cloned = answered({ resource: 'example', script: 'sandforge-clone', answer });
+    const main = await job({ world: { applied: cloned } }).main();
+    assert.equal(main.outputs.ready, 'true', main.log);
+    const [said, ...others] = warnings(main.log);
+    assert.deepEqual(others, []);
+    assert.match(said, /Account\.Region__c, Account\.Tier__c: the org hides it from its admin/);
+    assert.match(said, /Account\.Legacy__c: the org does not have it/);
+    assert.match(said, /Case\.Score__c: the admin of the org may not set it/);
+    assert.match(said, /Case\.Kind__c: the org does not have it, or hides it from its admin/);
+    assert.match(said, /Case\.Later__c: a-reason-of-a-later-version/);
+  });
+
   it('are named of an apply that ended in part too', async () => {
     const applied = answered(
       seeded({ objectApiName: 'Contact', notes: [`Written without Region__c: ${HIDDEN}.`] }),
