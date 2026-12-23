@@ -4,14 +4,18 @@
  * its environment, and the key file it was given.
  */
 
-import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const folder = process.env.WORLD;
 
 export const readWorld = () => JSON.parse(readFileSync(join(folder, 'world.json'), 'utf8'));
-export const writeWorld = (world) =>
-  writeFileSync(join(folder, 'world.json'), JSON.stringify(world));
+/** Written beside, then put in place: a test reads it while a program runs. */
+export function writeWorld(world) {
+  const beside = join(folder, `world.${process.pid}.json`);
+  writeFileSync(beside, JSON.stringify(world));
+  renameSync(beside, join(folder, 'world.json'));
+}
 
 /** The file a flag names, as the system shows it now. */
 function shown(file) {
