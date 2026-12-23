@@ -133,7 +133,10 @@ if (command === 'data delete record') {
 }
 
 if (command === 'org logout') {
-  if (!world.sessions[target]) noSession(target);
+  if (!world.sessions[target]) {
+    refuse('NoAuthFoundForTargetOrgError', `No authenticated org found for ${target}.`);
+  }
+  if (world.logoutRefused) refuse('ELOCKED', 'Lock file is already being held');
   delete world.sessions[target];
   writeWorld(world);
   answer([target]);

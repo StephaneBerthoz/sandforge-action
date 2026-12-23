@@ -145,11 +145,11 @@ export class Job {
     return { ...step, outputs: pairs(step.files.OUTPUT) };
   }
 
-  async post(env = {}) {
+  async post(env = {}, during) {
     const state = Object.fromEntries(
       Object.entries(this.state).map(([name, value]) => [`STATE_${name}`, value]),
     );
-    return this.step('post.js', { ...this.env, ...this.inputs, ...state, ...env });
+    return this.step('post.js', { ...this.env, ...this.inputs, ...state, ...env }, during);
   }
 
   /** Waits until a program was called with these words. */

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 import { forkPullRequest, HUB, Job, KEY, KEY_LINES, ownPullRequest } from './bench.js';
 
@@ -306,6 +306,58 @@ describe('a job that does not go through', () => {
     await j.main();
     await j.post({ 'INPUT_HUB-JWT-KEY': '' });
     assert.deepEqual(j.world().orgs, []);
+  });
+
+  it('names the org that stays when a step took sf away', async () => {
+    const j = job({ withSf: false });
+    const { outputs } = await j.main();
+    rmSync(j.addedToPath, { recursive: true });
+    const post = await j.post();
+    assert.equal(post.code, 0);
+    assert.match(
+      post.log,
+      new RegExp(
+        `::warning::The scratch org ${outputs.username} may still be there: sf is gone from this runner`,
+      ),
+    );
+    assert.match(post.log, /::warning::sf may still hold a session: .*sf org logout/);
+  });
+
+  it('names the org that stays when the end of the job is cut', async () => {
+    const j = job({ world: { queriesRefused: true } });
+    const { outputs } = await j.main();
+    const before = j.calls().length;
+    const post = await j.post({}, async (child) => {
+      while (j.calls().length < before + 2) await new Promise((resolve) => setTimeout(resolve, 20));
+      child.kill('SIGINT');
+    });
+    assert.match(
+      post.log,
+      new RegExp(`::warning::The scratch org ${outputs.username} may still be there: .*cancelled`),
+    );
+  });
+
+  it('deletes the org when the key file a killed step left cannot be removed', async () => {
+    const j = job();
+    await j.main();
+    // In a folder nothing may be taken out of.
+    mkdirSync(j.at('locked', 'hub-key-1'), { recursive: true });
+    chmodSync(j.at('locked'), 0o500);
+    const post = await j.post({ 'STATE_key-folder': j.at('locked', 'hub-key-1') });
+    chmodSync(j.at('locked'), 0o700);
+    assert.match(post.log, /::warning::The key file .* was not removed/);
+    assert.deepEqual(j.world().orgs, []);
+  });
+
+  it('says so when sf keeps a session, and says it of the deleted org all the same', async () => {
+    const j = job({ world: { logoutRefused: true } });
+    await j.main();
+    const post = await j.post();
+    assert.match(post.log, /Deleted the scratch org/);
+    assert.match(
+      post.log,
+      /::warning::sf may still hold a session: .*ci@hub\.example\.com \(Lock file/,
+    );
   });
 
   it('writes nothing to a production org, nor to another org than the one created', async () => {

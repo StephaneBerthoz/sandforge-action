@@ -94,11 +94,13 @@ export function run(program, args, { cwd, minutes, show = false }) {
     child.on('error', (failure) => {
       over();
       reject(
-        failure.code === 'ENOENT'
-          ? new Refusal(
-              `${program} is not on this runner: add a step with actions/setup-node before this one.`,
-            )
-          : failure,
+        failure.code !== 'ENOENT'
+          ? failure
+          : new Refusal(
+              program === 'sf'
+                ? 'sf is gone from this runner'
+                : `${program} is not on this runner: add a step with actions/setup-node before this one.`,
+            ),
       );
     });
     child.on('close', (code) => {

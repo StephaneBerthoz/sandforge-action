@@ -37,9 +37,15 @@ export async function signIn(hub, keyFile, { cwd, minutes = 3 }) {
   );
 }
 
-/** sf forgets the session of an org. It asks nothing of the org. */
+/**
+ * sf forgets the session of an org. It asks nothing of the org.
+ *
+ * @returns {Promise<{ why?: string }>} Why sf may still hold it, when it may.
+ */
 export async function signOut(username, cwd) {
-  await sf(['org', 'logout', '--target-org', username, '--no-prompt'], { cwd, minutes: 0.5 });
+  const args = ['org', 'logout', '--target-org', username, '--no-prompt'];
+  const { ok, why, name } = await sf(args, { cwd, minutes: 0.5 });
+  return ok || name === 'NoAuthFoundForTargetOrgError' ? {} : { why };
 }
 
 /**

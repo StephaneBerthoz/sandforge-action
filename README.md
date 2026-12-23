@@ -60,6 +60,7 @@ Each run takes one scratch org: one of your Dev Hub's daily count, and one activ
 - `sandforge.yaml` is checked first: a file with a mistake costs no org.
 - With no place left, the step is red and says so.
 - An org that could not be deleted is named in a warning, and expires after its `days`.
+- A runner that shuts down in the middle of a job, a spot machine for one, does not run the end of the job: its org stays, and holds a place, until its `days` are over.
 
 ## Pull requests from forks, and from Dependabot
 
