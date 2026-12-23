@@ -126,6 +126,145 @@ describe('a pull request of the repository', () => {
   });
 });
 
+describe('the fields of the project', () => {
+  /** What `sandforge env apply --json` answers of a run, by the script that ran it. */
+  const answered = (...steps) => ({ steps, status: 'success', state: { serial: 2 } });
+  const seeded = (...objectResults) => ({
+    resource: 'contacts',
+    script: 'sandforge-seed',
+    answer: { tool: 'sandforge-seed', result: { status: 'success', objectResults } },
+  });
+  const HIDDEN =
+    'this org does not have those fields, or field-level security hides them from the user SandForge connects as';
+  const warnings = (log) => log.split('\n').filter((line) => line.startsWith('::warning::'));
+
+  it('are shown to the admin of the org by its permission sets, between the metadata and the data', async () => {
+    const j = job({
+      inputs: { 'permission-sets': 'Region_Access, acme__Sales\nRegion_Access' },
+      world: { permissionSets: ['Region_Access', 'acme__Sales'] },
+    });
+    const main = await j.main();
+    assert.equal(main.code, 0, main.log);
+    const at = READY.indexOf('sf project deploy start') + 1;
+    assert.deepEqual(j.words(), READY.toSpliced(at, 0, 'sf org assign permset'));
+    const [assign] = j.calls().filter((call) => call.args.includes('permset'));
+    assert.deepEqual(assign.args.slice(3), [
+      ...['--target-org', main.outputs.username],
+      ...['--name', 'Region_Access', '--name', 'acme__Sales'],
+      '--json',
+    ]);
+    assert.deepEqual(warnings(main.log), []);
+  });
+
+  for (const [there, exit] of [
+    [[], 1],
+    [['Sales'], 68],
+  ]) {
+    it(`stop the step when the org lacks a permission set, by its name (sf ends with ${exit})`, async () => {
+      const j = job({
+        inputs: { 'permission-sets': 'Sales,Regoin_Access' },
+        world: { permissionSets: there },
+      });
+      const main = await j.main();
+      assert.equal(main.code, 1);
+      const said = errors(main.log).at(-1);
+      assert.match(said, /Permission set "Regoin_Access" not found/);
+      assert.match(
+        said,
+        there.length === 0 ? /did not get Sales, Regoin_Access \(/ : /did not get Regoin_Access \(/,
+      );
+      assert.equal(main.outputs.ready, undefined);
+      assert.ok(!j.words().some((words) => words.includes('env apply')));
+      await j.post();
+      assert.deepEqual(j.world().orgs, []);
+    });
+  }
+
+  it('are named in a warning, by object, when the data went in without them', async () => {
+    const j = job({
+      world: {
+        applied: answered(
+          seeded(
+            { objectApiName: 'Account', recordsCreated: 3, notes: [] },
+            {
+              objectApiName: 'Contact',
+              recordsCreated: 6,
+              notes: [
+                `Written without Region__c, Tier__c: ${HIDDEN}.`,
+                'Written with OwnerId, which this org requires and the template names no rule for.',
+              ],
+            },
+          ),
+        ),
+      },
+    });
+    const main = await j.main();
+    assert.equal(main.code, 0, main.log);
+    assert.equal(main.outputs.ready, 'true');
+    const [said, ...others] = warnings(main.log);
+    assert.deepEqual(others, []);
+    assert.match(said, /Contact\.Region__c, Contact\.Tier__c: this org does not have those fields/);
+    assert.match(said, /permission-sets/);
+    assert.doesNotMatch(said, /OwnerId|Account/);
+  });
+
+  it('are named of a dataset loaded, whether the org hides them or refused their value', async () => {
+    const report = {
+      alignment: {
+        removals: [
+          { objectApiName: 'Case', field: 'Tier__c', reason: 'not-in-target', affectedRecords: 4 },
+          { objectApiName: 'Case', field: 'Sum__c', reason: 'not-createable', affectedRecords: 4 },
+        ],
+      },
+      perObject: [
+        {
+          objectApiName: 'Lead',
+          writtenWithoutFields: {
+            rows: 3,
+            fields: [
+              { field: 'Rating', refusedBy: 'restricted-picklist', rows: 2 },
+              { field: 'Phone', refusedBy: 'validation-rule', rows: 1 },
+              { field: 'Status', refusedBy: 'restricted-picklist', rows: 1, replacedWith: 'Open' },
+            ],
+          },
+        },
+      ],
+    };
+    const posted = [{ type: 'frozen:load:response', payload: { report } }];
+    for (const [script, answer] of [
+      ['sandforge-frozen', { posted }],
+      // A checkpoint replayed is a load as well.
+      ['sandforge-checkpoint', { action: 'replay', result: report }],
+    ]) {
+      const j = job({ world: { applied: answered({ resource: 'cases', script, answer }) } });
+      const [said] = warnings((await j.main()).log);
+      assert.match(said, /Case\.Tier__c: the org does not have it, or hides it from its admin/);
+      assert.match(said, /Case\.Sum__c: the admin of the org may not set it/);
+      assert.match(said, /Lead\.Rating: a restricted picklist refused its value in 2 records/);
+      assert.match(said, /Lead\.Phone: a validation rule refused its value in 1 record(?!s)/);
+      assert.doesNotMatch(said, /Status/);
+    }
+  });
+
+  it('are named of an apply that ended in part too', async () => {
+    const applied = answered(
+      seeded({ objectApiName: 'Contact', notes: [`Written without Region__c: ${HIDDEN}.`] }),
+    );
+    const j = job({ world: { applied, applyExit: 3 } });
+    const main = await j.main();
+    assert.equal(main.code, 1);
+    assert.match(warnings(main.log).join(), /Contact\.Region__c/);
+  });
+
+  it('are said not to be known when the answer of the apply cannot be read', async () => {
+    for (const applied of ['Done.', 'null', { steps: [{ answer: { posted: [null] } }] }]) {
+      const main = await job({ world: { applied } }).main();
+      assert.equal(main.outputs.ready, 'true', main.log);
+      assert.match(warnings(main.log).join(), /could not be read: .* left a field empty/);
+    }
+  });
+});
+
 describe('the key of the Dev Hub', () => {
   it('is on disk only while sf signs in with it, readable by one user', async () => {
     const j = job();
@@ -556,8 +695,8 @@ describe('the programs it runs', () => {
     const { log, onStderr } = await j.main();
     assert.equal(onStderr, '');
     const lines = log.split('\n');
-    const stop = lines.findLast((line) => line.startsWith('::stop-commands::'));
-    assert.ok(lines.indexOf('::error::another, on stderr') > lines.indexOf(stop));
+    const stop = lines.findIndex((line) => line.startsWith('::stop-commands::'));
+    assert.ok(lines.indexOf('::error::a line on stderr') > stop);
   });
 
   it('is obeyed again after each of them, one whose last line has no line break too', async () => {
@@ -583,6 +722,8 @@ describe('an input it cannot use', () => {
     ['definition-file', 'none.json', /definition-file names no file/],
     ['sandforge-file', 'none.yaml', /npx sandforge env init writes a first one/],
     ['alias', 'two words', /alias is "two words"/],
+    ['permission-sets', "Sales, Region'Access", /permission-sets holds "Region'Access"/],
+    ['permission-sets', '--json', /permission-sets holds "--json"/],
     ['days', '31', /days is a whole number from 1 to 30/],
     ['days', '0', /days is a whole number from 1 to 30/],
     ['deploy', 'yes', /deploy is true or false/],

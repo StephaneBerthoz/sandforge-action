@@ -12,6 +12,10 @@ on:
         type: choice
         options: [pass, fail, wait to be cancelled]
         default: pass
+      permission-set:
+        description: Give the admin the permission set that shows the field of the project. Without it, the run ends green with a warning that names the field left empty
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -35,15 +39,18 @@ jobs:
           hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}
           hub-username: ${{ secrets.SF_HUB_USERNAME }}
           working-directory: tests/live-project
+          permission-sets: ${{ inputs.permission-set && 'Live_Test' || '' }}
       - name: The key is not on the runner
         run: |
           if grep -rlE -e '-----BEGIN (RSA )?PRIVATE KEY-----' "$RUNNER_TEMP" "$HOME/.sf" "$HOME/.sfdx"; then exit 1; fi
       - name: The org holds the metadata and the data
         env:
           ORG: ${{ steps.org.outputs.username }}
+          # The org says it has no such field to a user it hides it from.
+          SHOWN: ${{ inputs.permission-set && ' AND Live_Region__c = ''North''' || '' }}
         run: |
           sf apex run test --target-org ci --class-names LiveProjectTest --wait 20
-          sf data query --target-org "$ORG" --query "SELECT COUNT(Id) contacts FROM Contact WHERE LastName = 'CI contact'" --json |
+          sf data query --target-org "$ORG" --query "SELECT COUNT(Id) contacts FROM Contact WHERE LastName = 'CI contact'$SHOWN" --json |
             node -e 'const n = JSON.parse(require("fs").readFileSync(0)).result.records[0].contacts; if (n !== 6) throw new Error(`${n} contacts, not 6`)'
       - if: inputs.tests == 'fail'
         run: exit 1

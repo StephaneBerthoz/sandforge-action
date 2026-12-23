@@ -1,4 +1,5 @@
-# The data of the live test: three accounts, two contacts under each.
+# The data of the live test: three accounts, two contacts under each, with a
+# value in a field of the project that only its permission set shows.
 version: 1
 name: live-test
 
@@ -21,6 +22,7 @@ resources:
         count: 6
         fields:
           - { fieldApiName: LastName, ruleType: static, config: { staticValue: CI contact } }
+          - { fieldApiName: Live_Region__c, ruleType: static, config: { staticValue: North } }
     relations:
       - lookup: Contact.AccountId
         parents: { object: Account, existing: { where: "Name = 'CI account'", limit: 3 } }

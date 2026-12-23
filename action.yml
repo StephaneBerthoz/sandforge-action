@@ -31,6 +31,8 @@ inputs:
   deploy:
     description: true deploys the metadata of your project before the data goes in, false does not.
     default: 'true'
+  permission-sets:
+    description: The API names of the permission sets to give the admin of the org before the data goes in, separated by commas. A field you deploy is hidden from that admin, and its data left out, until a permission set or a profile shows it.
   alias:
     description: The sf alias the steps after this one name the org by.
     default: ci

@@ -34,9 +34,14 @@ it('reads each input it declares, and no other', () => {
 });
 
 it('is described by the README, input by input, with its defaults', () => {
-  const rows = [...readme.matchAll(/^\| `([a-z-]+)`\s*\| (?:`([^`]+)`|required)\s*\|/gm)];
+  const rows = [...readme.matchAll(/^\| `([a-z-]+)`\s*\| (?:`([^`]+)`|(required|none))\s*\|/gm)];
   const said = Object.fromEntries(rows.map(([, name, value]) => [name, value ?? '']));
   assert.deepEqual(said, declaredInputs());
+  const required = [...metadata.matchAll(/\n {2}([a-z-]+):\n {4}.+\n {4}required: true$/gm)];
+  assert.deepEqual(
+    rows.filter(([, , , word]) => word === 'required').map(([, name]) => name),
+    required.map(([, name]) => name),
+  );
 });
 
 it('depends on no package', () => {

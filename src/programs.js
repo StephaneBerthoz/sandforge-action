@@ -64,7 +64,9 @@ export function isOnPath(program) {
 
 /**
  * Runs a program to its end. With `show`, what it prints goes to the log;
- * without, it is given back, for the caller to say what matters of it.
+ * without, it is given back, for the caller to say what matters of it. With
+ * `show: 'stderr'`, the log has its lines, and the caller the answer it
+ * printed on stdout.
  *
  * @returns {Promise<{ code: number | null, out: string, err: string, late: boolean }>}
  */
@@ -77,7 +79,7 @@ export function run(program, args, { cwd, minutes, show = false }) {
       detached: true,
       // All it shows goes to stdout: the runner reads the lines of stderr ahead
       // of the one on stdout that tells it to obey none of them.
-      stdio: show ? ['ignore', 1, 1] : ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', show === true ? 1 : 'pipe', show ? 1 : 'pipe'],
     });
     running = child;
     let out = '';

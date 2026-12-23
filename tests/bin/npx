@@ -12,15 +12,22 @@ const [yes, name, env, verb, ...rest] = args;
 if (yes !== '-y' || !/^sandforge@\d+\.\d+\.\d+$/.test(name) || env !== 'env') process.exit(127);
 const known = {
   validate: { '--file': 'value' },
-  apply: { '--org': 'value', '--file': 'value', '--yes': 'flag' },
+  apply: { '--org': 'value', '--file': 'value', '--yes': 'flag', '--json': 'flag' },
 }[verb];
 const { flags, unknown } = flagsOf(rest, known ?? {});
 if (!known || unknown || !existsSync(flags['--file'])) process.exit(2);
 
-if (verb === 'validate') process.exit(world.validateExit ?? 0);
+if (verb === 'validate') {
+  console.error('::error::a line on stderr');
+  process.exit(world.validateExit ?? 0);
+}
 
 if (!world.sessions[flags['--org']]) process.exit(1);
-console.log('::error::a line of the data');
-console.error('::error::another, on stderr');
-if (world.applyHangs) setInterval(() => {}, 1000);
-else process.exit(world.applyExit ?? 0);
+// With --json, its lines go to stderr and its answer alone to stdout.
+console[flags['--json'] ? 'error' : 'log']('::error::a line of the data');
+if (world.applyHangs) await new Promise(() => setInterval(() => {}, 1000));
+if (flags['--json']) {
+  const answer = world.applied ?? { steps: [], status: 'success', state: { serial: 1 } };
+  console.log(typeof answer === 'string' ? answer : JSON.stringify(answer, null, 2));
+}
+process.exitCode = world.applyExit ?? 0;

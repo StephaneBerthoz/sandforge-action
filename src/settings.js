@@ -32,6 +32,21 @@ function version(name) {
   return value;
 }
 
+/** API names, apart by commas, spaces or line breaks, each one once. */
+function permissionSets() {
+  const names = input('permission-sets')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  for (const name of names) {
+    if (!/^[A-Za-z]\w*$/.test(name)) {
+      throw new Refusal(
+        `permission-sets holds "${name}": give the API names of your permission sets, not their labels, separated by commas.`,
+      );
+    }
+  }
+  return [...new Set(names)];
+}
+
 function days() {
   const value = input('days');
   if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 30) {
@@ -94,6 +109,7 @@ export function readSettings() {
       'sandforge-file',
       'In your project, npx sandforge env init writes a first one.',
     ),
+    permissionSets: permissionSets(),
     alias: orgName('alias'),
     days: days(),
     keep: yesOrNo('keep'),

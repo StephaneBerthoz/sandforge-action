@@ -3,8 +3,9 @@
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createScratchOrg, refuseAnotherOrg, signIn } from './hub.js';
+import { createScratchOrg, givePermissionSets, refuseAnotherOrg, signIn } from './hub.js';
 import { readKey, withKeyFile } from './key.js';
+import { leftOut } from './left-out.js';
 import { noOrgFor } from './origin.js';
 import { isOnPath, listenForStops, run } from './programs.js';
 import { Refusal } from './refusal.js';
@@ -18,6 +19,7 @@ import {
   say,
   secretInput,
   setOutput,
+  warning,
 } from './runner.js';
 import { failOnFork, ORG_NAME, readSettings } from './settings.js';
 
@@ -113,16 +115,16 @@ async function main() {
   saveState('path', process.env.PATH ?? '');
 
   const npxFolder = emptyFolder(temp, 'sandforge-');
-  const sandforge = (minutes, ...args) =>
-    run('npx', ['-y', `sandforge@${settings.sandforgeVersion}`, ...args], {
+  const sandforge = (args, { minutes, show = true }) =>
+    run('npx', ['-y', `sandforge@${settings.sandforgeVersion}`, 'env', ...args], {
       cwd: npxFolder,
       minutes,
-      show: true,
+      show,
     });
 
   // Before the Dev Hub gives a place: a file that cannot be applied costs none.
   const checked = await group('Check the data file', () =>
-    sandforge(10, 'env', 'validate', '--file', settings.sandforgeFile),
+    sandforge(['validate', '--file', settings.sandforgeFile], { minutes: 10 }),
   );
   if (checked.code !== 0) {
     throw new Refusal(
@@ -178,19 +180,19 @@ async function main() {
     }
   }
 
+  if (settings.permissionSets.length > 0) {
+    await givePermissionSets(org.username, settings.permissionSets, settings.folder);
+    say(`Gave the admin of the org ${settings.permissionSets.join(', ')}.`);
+  }
+
   // As long as the job allows: a large file takes its time.
+  const target = ['--org', org.username, '--file', settings.sandforgeFile];
   const applied = await group('Fill the org', () =>
-    sandforge(
-      24 * 60,
-      'env',
-      'apply',
-      '--org',
-      org.username,
-      '--file',
-      settings.sandforgeFile,
-      '--yes',
-    ),
+    sandforge(['apply', ...target, '--yes', '--json'], { minutes: 24 * 60, show: 'stderr' }),
   );
+  // Its answer says which fields are empty, whatever it ended with.
+  const empty = applied.code === 0 || applied.out.trim() ? leftOut(applied.out) : undefined;
+  if (empty) warning(empty);
   if (applied.code !== 0) {
     const how = APPLY_ENDS[applied.code] ?? 'SandForge did not fill the org';
     throw new Refusal(`${how} (exit code ${applied.code}): what it says of it is above.`);

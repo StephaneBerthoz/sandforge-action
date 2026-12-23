@@ -35,6 +35,7 @@ steps:
 | `definition-file`   | `config/project-scratch-def.json` | The scratch org definition file, from that folder                                                              |
 | `sandforge-file`    | `sandforge.yaml`                  | The data file, from that folder                                                                                |
 | `deploy`            | `true`                            | `false` leaves your metadata out                                                                               |
+| `permission-sets`   | none                              | The API names of [the permission sets to give the org's admin](#permission-sets), separated by commas          |
 | `alias`             | `ci`                              | The `sf` alias your next steps use                                                                             |
 | `days`              | `1`                               | Days after which Salesforce deletes the org by itself, 1 to 30                                                 |
 | `keep`              | `false`                           | `true` leaves the org there after the job, until its days are over                                             |
@@ -51,6 +52,16 @@ Both versions are exact ones: `latest` is refused, so that a run does today what
 | `ready`    | `true` once the org holds your metadata and your data; `false` when this pull request gets no org |
 | `alias`    | The `sf` alias of the org                                                                         |
 | `username` | Its username                                                                                      |
+
+## Permission sets
+
+A custom field your project deploys is hidden from everybody in the new org, its admin included, until a permission set or a profile shows it; only a required field is not. SandForge writes as that admin, and leaves a hidden field empty. So name in `permission-sets` the permission sets that show your fields, those your testers have:
+
+```yaml
+permission-sets: Sales_Access, Service_Access
+```
+
+They are given to the admin after your metadata is deployed and before the data goes in. A name the org does not have stops the step, which says which. When fields were left empty all the same, the step stays green and ends with a warning that names each one and says why. One gap: SandForge 1.93.0 does not name those of a `forge` resource, a clone from another org.
 
 ## What it costs in scratch orgs
 

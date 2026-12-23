@@ -34,6 +34,7 @@ const FLAGS = {
   'org logout': { '--target-org': 'value', '--no-prompt': 'flag' },
   'data query': { '--target-org': 'value', '--query': 'value' },
   'data delete record': { '--target-org': 'value', '--sobject': 'value', '--record-id': 'value' },
+  'org assign permset': { '--target-org': 'value', '--name': 'list' },
   'project deploy start': { '--target-org': 'value', '--wait': 'value' },
 };
 
@@ -148,4 +149,20 @@ if (command === 'project deploy start') {
   // Its last line has no line break.
   process.stdout.write('Deploying\nDone');
   process.exitCode = world.deployExit ?? 0;
+}
+
+if (command === 'org assign permset') {
+  if (!world.sessions[target]) noSession(target);
+  const has = (name) => (world.permissionSets ?? []).includes(name);
+  const successes = flags['--name'].filter(has).map((value) => ({ name: target, value }));
+  const failures = flags['--name']
+    .filter((name) => !has(name))
+    .map((name) => ({
+      name: target,
+      message: `Permission set "${name}" not found in target org. Do you need to push source?`,
+    }));
+  // An assignment refused is no error of the command: its answer says it, and its exit code.
+  const status = failures.length === 0 ? 0 : successes.length === 0 ? 1 : 68;
+  console.log(JSON.stringify({ status, result: { successes, failures }, warnings: [] }));
+  process.exitCode = status;
 }

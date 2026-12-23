@@ -49,13 +49,17 @@ export function record(program, args) {
   appendFileSync(join(folder, 'calls.jsonl'), `${JSON.stringify(line)}\n`);
 }
 
-/** The flags after the command's words, refused when the program has no such flag. */
+/**
+ * The flags after the command's words, refused when the program has no such
+ * flag. One known as a `list` may be given more than once.
+ */
 export function flagsOf(args, known) {
   const flags = {};
   for (let i = 0; i < args.length; i += 1) {
     const name = args[i];
     if (!(name in known)) return { unknown: name };
     if (known[name] === 'value') flags[name] = args[(i += 1)];
+    else if (known[name] === 'list') (flags[name] ??= []).push(args[(i += 1)]);
     else flags[name] = true;
   }
   return { flags };

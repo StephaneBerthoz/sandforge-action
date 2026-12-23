@@ -1,4 +1,4 @@
-/** What is asked of the Dev Hub, and of the new org before anything is written to it, through sf. */
+/** What is asked of the Dev Hub, and of the new org, through sf. */
 
 import { setTimeout as pause } from 'node:timers/promises';
 import { run } from './programs.js';
@@ -21,7 +21,7 @@ async function sf(args, { cwd, minutes }) {
   if (late) return { ok: false, why: `${command} took too long to answer` };
   const said = err.trim().split('\n').slice(0, 5).join('\n') || 'it printed nothing';
   const why = answer?.message ?? `${command} ended with exit code ${code} and no answer: ${said}`;
-  return { ok: false, why, name: answer?.name };
+  return { ok: false, why, name: answer?.name, result: answer?.result };
 }
 
 export async function signIn(hub, keyFile, { cwd, minutes = 3 }) {
@@ -108,6 +108,29 @@ export async function refuseAnotherOrg({ username, orgId }, cwd) {
       `${username} leads to another org than the one just created. Nothing was written to it.`,
     );
   }
+}
+
+/**
+ * Gives the admin of the new org, the user everything runs as, permission sets
+ * it has: a field deployed to an org is hidden from that admin until one of
+ * them, or a profile, shows it.
+ */
+export async function givePermissionSets(username, names, cwd) {
+  const answer = await sf(
+    [
+      ...['org', 'assign', 'permset', '--target-org', username],
+      ...names.flatMap((name) => ['--name', name]),
+    ],
+    { cwd, minutes: 10 },
+  );
+  if (answer.ok) return;
+  // sf goes through them all, and its answer has the outcome of each.
+  const given = (answer.result?.successes ?? []).map(({ value }) => value);
+  const missing = names.filter((name) => !given.includes(name));
+  const why = (answer.result?.failures ?? []).map(({ message }) => message).join(' ');
+  throw new Refusal(
+    `The admin of the org did not get ${missing.join(', ')} (${why || answer.why}). permission-sets takes the API names of permission sets the org has, such as those your project deploys. No data was written.`,
+  );
 }
 
 /** The id of the org's record in the Dev Hub, whether it is still being made, or why neither is known. */
