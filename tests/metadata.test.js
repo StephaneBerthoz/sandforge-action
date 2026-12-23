@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { declaredInputs } from './bench.js';
@@ -69,5 +72,37 @@ it('uses the actions of its own workflows at a commit', () => {
     for (const [, used] of read(`.github/workflows/${name}`).matchAll(/uses: (\S+)/g)) {
       assert.match(used, /^\.\/$|@[0-9a-f]{40}$/);
     }
+  }
+});
+
+it('looks for the key in its live run by the name of its file: npm documents what a key looks like', () => {
+  const [, script] =
+    /- name: The key is not on the runner\n(?: {8}#.+\n)? {8}run: \|\n((?: {10}.+\n)+)/.exec(
+      read('.github/workflows/live.yml'),
+    );
+  const home = mkdtempSync(join(tmpdir(), 'live-'));
+  const temp = join(home, 'temp');
+  const look = () =>
+    spawnSync('bash', ['-e', '-c', script], {
+      env: { PATH: process.env.PATH, RUNNER_TEMP: temp, HOME: home },
+      encoding: 'utf8',
+    });
+  try {
+    const docs = join(temp, 'sf-1', 'node_modules', 'npm', 'docs');
+    mkdirSync(docs, { recursive: true });
+    writeFileSync(join(docs, 'config.md'), 'key="-----BEGIN PRIVATE KEY-----\\nXXXX"\n');
+    assert.equal(look().status, 0, look().stdout);
+    for (const folder of ['.sf', '.sfdx']) mkdirSync(join(home, folder));
+    assert.equal(look().status, 0, look().stdout);
+
+    mkdirSync(join(temp, 'hub-key-a1b2c3'));
+    assert.equal(look().status, 1);
+    assert.match(look().stdout, /hub-key-a1b2c3/);
+    rmSync(join(temp, 'hub-key-a1b2c3'), { recursive: true });
+
+    writeFileSync(join(home, '.sfdx', 'ci.json'), '{"key":"-----BEGIN RSA PRIVATE KEY-----"}');
+    assert.equal(look().status, 1);
+  } finally {
+    rmSync(home, { recursive: true });
   }
 });

@@ -41,8 +41,11 @@ jobs:
           working-directory: tests/live-project
           permission-sets: ${{ inputs.permission-set && 'Live_Test' || '' }}
       - name: The key is not on the runner
+        # By name under RUNNER_TEMP: the npm that sf brings there documents what a key looks like.
         run: |
-          if grep -rlE -e '-----BEGIN (RSA )?PRIVATE KEY-----' "$RUNNER_TEMP" "$HOME/.sf" "$HOME/.sfdx"; then exit 1; fi
+          left=$(find "$RUNNER_TEMP" -name 'hub-key-*' -o -name hub.key)
+          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+          if grep -rlsE -e '-----BEGIN (RSA )?PRIVATE KEY-----' "$HOME/.sf" "$HOME/.sfdx"; then exit 1; fi
       - name: The org holds the metadata and the data
         env:
           ORG: ${{ steps.org.outputs.username }}
