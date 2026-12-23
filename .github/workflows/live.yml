@@ -34,6 +34,10 @@ jobs:
           persist-credentials: false
       - uses: ./
         id: org
+        env:
+          # As the README gives them, for a Dev Hub reached through an External Client App.
+          SF_SCRATCH_SIGNUP_CONNECTED_APP: PlatformCLI
+          SF_SCRATCH_SIGNUP_CALLBACK_URL: http://localhost:1717/OauthRedirect
         with:
           hub-client-id: ${{ secrets.SF_HUB_CLIENT_ID }}
           hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}

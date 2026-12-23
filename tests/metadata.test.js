@@ -47,6 +47,25 @@ it('is described by the README, input by input, with its defaults', () => {
   );
 });
 
+it('opens on one whole workflow to copy, whose inputs exist and whose secrets the guide says how to make', () => {
+  const [, path, workflow] = /`(\.github\/workflows\/[a-z-]+\.yml)`[^]*?```yaml\n([^]*?)```/.exec(
+    readme,
+  );
+  assert.equal(path, '.github/workflows/scratch-org.yml');
+  for (const line of ['on: pull_request', 'jobs:', '    runs-on: ubuntu-latest', '    steps:']) {
+    assert.ok(`\n${workflow}`.includes(`\n${line}\n`), line);
+  }
+  const [, given] = /\n {8}with:\n((?: {10}.+\n)+)/.exec(workflow);
+  const names = [...given.matchAll(/^ {10}(?:# )?([a-z-]+):/gm)].map(([, name]) => name);
+  assert.ok(names.length > 3);
+  for (const name of names) assert.ok(name in declaredInputs(), name);
+  // The username too: the log shows the inputs of a step, those of a secret aside.
+  assert.doesNotMatch(readme, /\$\{\{ vars\./);
+  const secrets = [...workflow.matchAll(/\$\{\{ secrets\.(\w+) \}\}/g)].map(([, name]) => name);
+  const explained = [...readme.matchAll(/^ +\| `(SF_\w+)` +\|/gm)].map(([, name]) => name);
+  assert.deepEqual(secrets, explained);
+});
+
 it('depends on no package', () => {
   const { dependencies, devDependencies } = JSON.parse(read('package.json'));
   assert.equal(dependencies ?? devDependencies, undefined);

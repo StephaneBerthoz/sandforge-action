@@ -2,26 +2,72 @@
 
 Gives each pull request a Salesforce scratch org that holds your metadata and the data your `sandforge.yaml` asks for, ready for your tests. The org is deleted at the end of the job, whether the tests pass, fail or are cancelled.
 
-In a workflow that runs `on: pull_request`, on `ubuntu-latest`:
+Copy this whole file to `.github/workflows/scratch-org.yml` in the repository of your Salesforce project:
 
 ```yaml
-steps:
-  - uses: actions/checkout@v7
-  - uses: StephaneBerthoz/sandforge-action@v1
-    id: org
-    with:
-      hub-client-id: ${{ secrets.SF_HUB_CLIENT_ID }}
-      hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}
-      hub-username: ${{ vars.SF_HUB_USERNAME }}
-  - if: steps.org.outputs.ready == 'true'
-    run: sf apex run test --target-org ci --test-level RunLocalTests --wait 30
+name: Tests in a scratch org
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: StephaneBerthoz/sandforge-action@v1
+        id: org
+        env:
+          # For a Dev Hub reached through an External Client App. With a connected app, take both out.
+          SF_SCRATCH_SIGNUP_CONNECTED_APP: PlatformCLI
+          SF_SCRATCH_SIGNUP_CALLBACK_URL: http://localhost:1717/OauthRedirect
+        with:
+          hub-client-id: ${{ secrets.SF_HUB_CLIENT_ID }}
+          hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}
+          hub-username: ${{ secrets.SF_HUB_USERNAME }}
+          # The permission sets that show your custom fields:
+          # permission-sets: Sales_Access
+      - if: steps.org.outputs.ready == 'true'
+        run: sf apex run test --target-org ci --test-level RunLocalTests --wait 30
 ```
+
+It needs what follows, once.
 
 ## Before the first run
 
-1. **The Dev Hub login.** A user for your CI, and an app that lets it sign in with a certificate (the JWT bearer flow). Store the app's consumer key and the private key as repository secrets, and the username as a variable; in a public repository, as a secret too, since GitHub prints a step's inputs in the log. [How to set it up](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md#jwt-bearer-recommended-for-ci).
-2. **`sandforge.yaml`**, at the root of your project: `npx sandforge env init` writes a first one, and [the guide](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/environments.md) says what goes in it.
-3. **`config/project-scratch-def.json`**, the definition file `sf` creates the org from.
+You need to be an admin of the org that will be your Dev Hub, and of the repository on GitHub.
+
+1. **Turn on the Dev Hub.** In your production org, or in a Developer Edition org, not in a sandbox: Setup, **Dev Hub**, **Enable Dev Hub**. It cannot be turned off again.
+2. **Make a user for your CI**, in that org, with [the Salesforce license or the free Salesforce Limited Access one](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-setup-add-users.html). Give it a permission set with these rights and no other: the system permission **API Enabled**; on **Scratch Org Infos**, Read, Create, Edit and Delete; on **Active Scratch Orgs**, Read, Edit and Delete. The last one is how the org is deleted: without it, each org stays until its days are over.
+3. **Make a key and its certificate**, on your machine. This writes `server.key`, the private key, and `server.crt`, the certificate, good for a year:
+
+   ```bash
+   openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=ci" -keyout server.key -out server.crt
+   ```
+
+   Commit neither.
+
+4. **Make the app that user signs in through**, in the same org: Setup, **App Manager**, **New External Client App** ([each screen](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-eca.html)). Enable OAuth, with `http://localhost:1717/OauthRedirect` as the callback URL and the scopes `api` and `refresh_token, offline_access`; enable the JWT bearer flow and upload `server.crt`. Then, in its policies, let in the users an admin approved in advance, and select the permission set of step 2.
+
+   A connected app does as well, where Salesforce Support still lets you create one. An org made through an External Client App needs the two `env` lines of the file above.
+
+5. **Store three secrets** in the repository: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**.
+
+   | Secret             | What to paste                                                 |
+   | ------------------ | ------------------------------------------------------------- |
+   | `SF_HUB_CLIENT_ID` | The consumer key of the app                                   |
+   | `SF_HUB_JWT_KEY`   | All that `server.key` holds, its BEGIN and END lines included |
+   | `SF_HUB_USERNAME`  | The username of the CI user                                   |
+
+   The username too, though it is no password: GitHub writes the inputs of a step in the log, which everyone reads in a public repository, and hides those that come from a secret.
+
+6. **Say what data your tests need** in `sandforge.yaml`, at the root of the project: `npx sandforge env init` writes a first one, and [the guide](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/environments.md) says what goes in it. A resource that copies records from another org, of `kind: forge`, reads that org through `sf`: sign in to it in a step before this one, under the alias the file gives it.
+7. **Describe the org** in `config/project-scratch-def.json`, as `{ "orgName": "CI", "edition": "Developer" }` does.
+
+Commit the three files on a branch and open a pull request: its **Checks** tab shows the run.
 
 ## Inputs
 
@@ -97,13 +143,13 @@ Three things to know:
 - It writes to no org but the one it has just created, and checks that before the first write. A production org is refused.
 - In your Dev Hub, it creates that org and deletes it, by its username. It touches no other.
 - It starts nothing on a pull request from outside, unless a private repository of yours is set to send its secrets there.
-- It brings in no other package: it is a few hundred lines of JavaScript, and the programs it runs are `sf`, `sandforge`, and `npm` to fetch them.
+- It brings in no other package: it is a thousand lines of JavaScript, and the programs it runs are `sf`, `sandforge`, and `npm` to fetch them.
 
 ## Good to know
 
 - It runs on Linux and macOS runners, with Node 22.20 or later, or 24.5 or later. `ubuntu-latest` has it; elsewhere, put `actions/setup-node` first.
 - On a self-hosted runner, give each runner a user of its own: `sf` keeps its sessions by user. At the end of the job, `sf` forgets the two this action opened, on that machine alone: a token something copied before then works until it expires.
 - `@v1` moves with each fix. Name a commit instead to hold one version.
-- To open an org you kept, sign in from your machine with the same app: `sf org login jwt --username <username> --client-id <consumer key> --jwt-key-file server.key --instance-url https://test.salesforce.com`.
+- To open an org you kept, with a connected app, sign in from your machine through it: `sf org login jwt --username <username> --client-id <consumer key> --jwt-key-file server.key --instance-url https://test.salesforce.com`. An External Client App is not in the new org, and does not open it.
 
 [MIT](LICENSE)

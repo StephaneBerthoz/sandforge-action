@@ -14,7 +14,7 @@ inputs:
     description: The private key of the certificate that app holds, whole, its BEGIN and END lines included. Give it from a secret.
     required: true
   hub-username:
-    description: The username of the CI user of your Dev Hub.
+    description: The username of the CI user of your Dev Hub. Give it from a secret too, else the log shows it.
     required: true
   hub-instance-url:
     description: Where that user signs in, https://login.salesforce.com or the My Domain of the Dev Hub.
