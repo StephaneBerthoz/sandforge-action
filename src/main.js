@@ -19,7 +19,7 @@ import {
   secretInput,
   setOutput,
 } from './runner.js';
-import { failOnFork, readSettings } from './settings.js';
+import { failOnFork, ORG_NAME, readSettings } from './settings.js';
 
 /** What `sandforge env apply` says by its exit code, when it is not 0. */
 const APPLY_ENDS = {
@@ -30,6 +30,7 @@ const APPLY_ENDS = {
 
 /** Whether to go on: a pull request that gets no org ends the step, green unless asked otherwise. */
 function hasSecrets(secrets) {
+  const red = failOnFork();
   const missing = Object.entries(secrets).flatMap(([name, value]) => (value ? [] : [name]));
   const file = process.env.GITHUB_EVENT_PATH;
   const why = noOrgFor({
@@ -39,7 +40,7 @@ function hasSecrets(secrets) {
     secretsGiven: missing.length === 0,
   });
   if (why) {
-    if (failOnFork()) throw new Refusal(why);
+    if (red) throw new Refusal(why);
     setOutput('ready', 'false');
     notice(why);
     return false;
@@ -152,20 +153,20 @@ async function main() {
     return createScratchOrg({ ...settings, username }, settings.folder);
   };
   const org = await withKeyFile(key, temp, create, (folder) => saveState('key-folder', folder));
-  if (org.username?.toLowerCase() !== username) {
-    throw new Refusal(
-      'sf answered with another org than the one it was asked for. Nothing was written to it.',
-    );
+  if (!ORG_NAME.test(org.username ?? '')) {
+    throw new Refusal('sf created an org and did not say which. Nothing was written to it.');
   }
+  // Should the Dev Hub have named it otherwise, the post step deletes it by that name.
+  if (org.username !== username) saveState('username', org.username);
   await refuseAnotherOrg(org, npxFolder);
   if (settings.keep) saveState('keep', 'true');
   setOutput('alias', settings.alias);
-  setOutput('username', username);
-  say(`Created ${username}, sf alias ${settings.alias}.`);
+  setOutput('username', org.username);
+  say(`Created ${org.username}, sf alias ${settings.alias}.`);
 
   if (settings.deploy) {
     const deployed = await group('Deploy your metadata', () =>
-      run('sf', ['project', 'deploy', 'start', '--target-org', username, '--wait', '60'], {
+      run('sf', ['project', 'deploy', 'start', '--target-org', org.username, '--wait', '60'], {
         cwd: settings.folder,
         minutes: 65,
         show: true,
@@ -183,7 +184,7 @@ async function main() {
       'env',
       'apply',
       '--org',
-      username,
+      org.username,
       '--file',
       settings.sandforgeFile,
       '--yes',

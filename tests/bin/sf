@@ -77,7 +77,7 @@ if (command === 'org create scratch') {
       'The signup request failed because this organization has reached its active scratch org limit',
     );
   }
-  const username = flags['--username'];
+  const username = world.namesItself ?? flags['--username'];
   world.orgs.push({ id: '2SR000000000001AAA', username, status: world.creation ?? 'Active' });
   writeWorld(world);
   if (world.creation === 'Creating') {

@@ -118,7 +118,9 @@ async function lookUp(hubUsername, username, cwd) {
   );
   if (!asked.ok) return { why: asked.why };
   const making = (asked.result?.records ?? []).some((row) =>
-    [row.Username, row.SignupUsername].some((name) => name?.toLowerCase() === username),
+    [row.Username, row.SignupUsername].some(
+      (name) => name?.toLowerCase() === username.toLowerCase(),
+    ),
   );
   return making ? { why: 'the Dev Hub was still creating it' } : { absent: true };
 }

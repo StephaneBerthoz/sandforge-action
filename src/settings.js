@@ -6,7 +6,7 @@ import { Refusal } from './refusal.js';
 import { input } from './runner.js';
 
 /** An sf alias or username: nothing sf would read as a flag, no space. */
-const ORG_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,254}$/;
+export const ORG_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,254}$/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 function yesOrNo(name) {

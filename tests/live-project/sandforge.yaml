@@ -1,0 +1,27 @@
+# The data of the live test: three accounts, two contacts under each.
+version: 1
+name: live-test
+
+resources:
+  accounts:
+    kind: seed
+    seed: 11
+    objects:
+      - object: Account
+        count: 3
+        fields:
+          - { fieldApiName: Name, ruleType: static, config: { staticValue: CI account } }
+
+  contacts:
+    kind: seed
+    seed: 12
+    dependsOn: [accounts]
+    objects:
+      - object: Contact
+        count: 6
+        fields:
+          - { fieldApiName: LastName, ruleType: static, config: { staticValue: CI contact } }
+    relations:
+      - lookup: Contact.AccountId
+        parents: { object: Account, existing: { where: "Name = 'CI account'", limit: 3 } }
+        distribution: { mode: perParent, count: 2 }

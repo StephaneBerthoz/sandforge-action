@@ -1,0 +1,51 @@
+name: Live
+
+# The action as a user runs it, on a real Dev Hub. Started by hand: each run
+# takes one scratch org of the day. The secrets SF_HUB_CLIENT_ID and
+# SF_HUB_JWT_KEY, and the variable SF_HUB_USERNAME, name the Dev Hub.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: What the step after the action does
+        type: choice
+        options: [pass, fail, wait to be cancelled]
+        default: pass
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  scratch-org:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: org
+        with:
+          hub-client-id: ${{ secrets.SF_HUB_CLIENT_ID }}
+          hub-jwt-key: ${{ secrets.SF_HUB_JWT_KEY }}
+          hub-username: ${{ vars.SF_HUB_USERNAME }}
+          working-directory: tests/live-project
+      - name: The key is not on the runner
+        run: |
+          if grep -rlE -e '-----BEGIN (RSA )?PRIVATE KEY-----' "$RUNNER_TEMP" "$HOME/.sf" "$HOME/.sfdx"; then exit 1; fi
+      - name: The org holds the metadata and the data
+        env:
+          ORG: ${{ steps.org.outputs.username }}
+        run: |
+          sf apex run test --target-org ci --class-names LiveProjectTest --wait 20
+          sf data query --target-org "$ORG" --query "SELECT COUNT(Id) contacts FROM Contact WHERE LastName = 'CI contact'" --json |
+            node -e 'const n = JSON.parse(require("fs").readFileSync(0)).result.records[0].contacts; if (n !== 6) throw new Error(`${n} contacts, not 6`)'
+      - if: inputs.tests == 'fail'
+        run: exit 1
+      - if: inputs.tests == 'wait to be cancelled'
+        run: sleep 1800

@@ -78,6 +78,20 @@ describe('a pull request of the repository', () => {
     assert.notEqual(apply.cwd, j.at('project'));
   });
 
+  it('goes by the name the Dev Hub gave the org, should it be another than the one asked', async () => {
+    const j = job({ world: { namesItself: 'test-0a1b2c@example.com' } });
+    const main = await j.main();
+    assert.deepEqual(main.outputs, {
+      alias: 'ci',
+      username: 'test-0a1b2c@example.com',
+      ready: 'true',
+    });
+    const [apply] = j.calls().filter((call) => call.args.includes('apply'));
+    assert.equal(flag(apply, '--org'), 'test-0a1b2c@example.com');
+    await j.post();
+    assert.deepEqual(j.world().orgs, []);
+  });
+
   it('gives the inputs to sf as they are, each an argument of its own', async () => {
     const j = job({
       inputs: { alias: 'pr_12', days: '3', 'hub-instance-url': 'https://acme.my.salesforce.com/' },
@@ -470,6 +484,7 @@ describe('an input it cannot use', () => {
     ['days', '0', /days is a whole number from 1 to 30/],
     ['deploy', 'yes', /deploy is true or false/],
     ['keep', '', /keep is true or false/],
+    ['fail-on-fork', 'maybe', /fail-on-fork is true or false/],
     ['sandforge-version', 'latest', /sandforge-version is one exact version/],
     ['sf-version', '^2.0.0', /sf-version is one exact version/],
   ]) {

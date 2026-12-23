@@ -127,8 +127,14 @@ export class Job {
     child.stdout.on('data', (text) => (log += text));
     child.stderr.on('data', (text) => (log += text));
     const ended = new Promise((resolve) => child.on('close', (code) => resolve(code)));
+    // A step that hangs fails its test, and leaves nothing running.
+    const guard = setTimeout(() => {
+      child.kill('SIGKILL');
+      this.endLeftovers();
+    }, 60_000);
     await during?.(child);
     const code = await ended;
+    clearTimeout(guard);
     return { code, log, files, ms: Date.now() - started };
   }
 
@@ -148,7 +154,8 @@ export class Job {
 
   /** Waits until a program was called with these words. */
   async called(words) {
-    while (!this.calls().some((call) => call.args.join(' ').includes(words))) {
+    const end = Date.now() + 30_000;
+    while (Date.now() < end && !this.calls().some((call) => call.args.join(' ').includes(words))) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
