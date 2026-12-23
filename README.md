@@ -102,7 +102,7 @@ Three things to know:
 ## Good to know
 
 - It runs on Linux and macOS runners, with Node 22.20 or later, or 24.5 or later. `ubuntu-latest` has it; elsewhere, put `actions/setup-node` first.
-- On a self-hosted runner, give each runner a user of its own: `sf` keeps its sessions by user, and a job closes those it opened, the Dev Hub's included.
+- On a self-hosted runner, give each runner a user of its own: `sf` keeps its sessions by user. At the end of the job, `sf` forgets the two this action opened, on that machine alone: a token something copied before then works until it expires.
 - `@v1` moves with each fix. Name a commit instead to hold one version.
 - To open an org you kept, sign in from your machine with the same app: `sf org login jwt --username <username> --client-id <consumer key> --jwt-key-file server.key --instance-url https://test.salesforce.com`.
 

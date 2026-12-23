@@ -98,10 +98,17 @@ export function readSettings() {
       'There is no sfdx-project.json to deploy from. Check the repository out before this step, name the folder of your project with working-directory, or set deploy to false.',
     );
   }
+  const hubUsername = orgName('hub-username');
+  const alias = orgName('alias');
+  if (alias.toLowerCase() === hubUsername.toLowerCase()) {
+    throw new Refusal(
+      'alias is the username of your Dev Hub: sf would take one org for the other. Give the scratch org another one, ci for instance.',
+    );
+  }
   return {
     folder,
     deploy,
-    hubUsername: orgName('hub-username'),
+    hubUsername,
     hubInstanceUrl: instanceUrl(),
     definitionFile: fileOf(folder, 'definition-file', 'It is the scratch org definition file.'),
     sandforgeFile: fileOf(
@@ -110,7 +117,7 @@ export function readSettings() {
       'In your project, npx sandforge env init writes a first one.',
     ),
     permissionSets: permissionSets(),
-    alias: orgName('alias'),
+    alias,
     days: days(),
     keep: yesOrNo('keep'),
     sandforgeVersion: version('sandforge-version'),

@@ -722,6 +722,7 @@ describe('an input it cannot use', () => {
     ['definition-file', 'none.json', /definition-file names no file/],
     ['sandforge-file', 'none.yaml', /npx sandforge env init writes a first one/],
     ['alias', 'two words', /alias is "two words"/],
+    ['alias', 'CI@hub.example.com', /alias is the username of your Dev Hub/],
     ['permission-sets', "Sales, Region'Access", /permission-sets holds "Region'Access"/],
     ['permission-sets', '--json', /permission-sets holds "--json"/],
     ['days', '31', /days is a whole number from 1 to 30/],
