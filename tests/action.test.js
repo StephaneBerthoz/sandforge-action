@@ -487,6 +487,19 @@ describe('the programs it runs', () => {
     const token = stop.slice('::stop-commands::'.length);
     assert.ok(lines.indexOf(`::${token}::`) > at);
   });
+
+  it('is obeyed again after each of them, one whose last line has no line break too', async () => {
+    const j = job();
+    const { log } = await j.main();
+    const lines = log.split('\n');
+    assert.ok(lines.includes('Done'), log);
+    const stops = lines.filter((line) => line.startsWith('::stop-commands::'));
+    assert.equal(stops.length, 3);
+    for (const stop of stops) {
+      const token = stop.slice('::stop-commands::'.length);
+      assert.ok(lines.includes(`::${token}::`), `${token} is not alone on its line`);
+    }
+  });
 });
 
 describe('an input it cannot use', () => {

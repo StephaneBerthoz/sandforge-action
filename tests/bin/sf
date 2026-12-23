@@ -140,6 +140,7 @@ if (command === 'org logout') {
 if (command === 'project deploy start') {
   if (!world.sessions[target]) noSession(target);
   if (!existsSync('sfdx-project.json')) refuse('InvalidProjectWorkspaceError', 'No project here.');
-  console.log('Deploying');
-  process.exit(world.deployExit ?? 0);
+  // Its last line has no line break.
+  process.stdout.write('Deploying\nDone');
+  process.exitCode = world.deployExit ?? 0;
 }

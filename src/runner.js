@@ -80,7 +80,8 @@ export async function group(title, work) {
   try {
     return await work();
   } finally {
-    say(`::${token}::`);
+    // On a line of its own, whatever the last line of the program ended with.
+    say(`\n::${token}::`);
     say('::endgroup::');
   }
 }
