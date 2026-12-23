@@ -269,6 +269,44 @@ describe('the fields of the project', () => {
     assert.match(said, /Case\.Later__c: a-reason-of-a-later-version/);
   });
 
+  it('are named of a clone whose values were read masked or refused, without the message of the org, which may quote them', async () => {
+    const refused = (field, refusedBy, rows, reason) => ({ field, refusedBy, rows, reason });
+    const result = {
+      encryptedFieldsLeftOut: [{ objectApiName: 'Contact', fields: ['Tax__c', 'Pass__c'] }],
+      writtenWithoutFields: [
+        {
+          objectApiName: 'Contact',
+          rows: 6,
+          fields: [
+            refused('Phone', 'validation-rule', 2, 'Jane Doe has this number'),
+            refused('Kind__c', 'restricted-picklist', 1, 'bad value: Private kind'),
+            refused('Kind__c', 'restricted-picklist', 2, 'bad value: Private other'),
+            refused('Partner__c', 'lookup-filter', 1, 'Private partner'),
+            // Its record has an owner all the same: the user it was written as.
+            refused('OwnerId', 'inactive-owner', 1, 'Private owner'),
+          ],
+        },
+      ],
+      lookupsLeftEmptyByFilter: [
+        { objectApiName: 'Contact', field: 'Partner__c', records: 3 },
+        { objectApiName: 'Case', field: 'AssetId', records: 1 },
+      ],
+    };
+    const answer = { tool: 'sandforge-clone', result };
+    const cloned = answered({ resource: 'example', script: 'sandforge-clone', answer });
+    const main = await job({ world: { applied: cloned } }).main();
+    assert.equal(main.outputs.ready, 'true', main.log);
+    const [said, ...others] = warnings(main.log);
+    assert.deepEqual(others, []);
+    assert.match(said, /Contact\.Tax__c, Contact\.Pass__c: encrypted, and hidden from the user/);
+    assert.match(said, /Contact\.Phone: a validation rule refused its value in 2 records/);
+    assert.match(said, /Contact\.Kind__c: a restricted picklist refused its value in 3 records/);
+    assert.match(said, /Contact\.Partner__c: a lookup filter refused its value in 3 records/);
+    assert.match(said, /Case\.AssetId: a lookup filter refused its value in 1 record(?!s)/);
+    assert.equal(said.split('Partner__c').length, 2);
+    assert.doesNotMatch(main.log, /Jane Doe|Private|OwnerId/);
+  });
+
   it('are named of an apply that ended in part too', async () => {
     const applied = answered(
       seeded({ objectApiName: 'Contact', notes: [`Written without Region__c: ${HIDDEN}.`] }),

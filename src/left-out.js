@@ -18,6 +18,10 @@ function ofSeed(answer) {
   );
 }
 
+/** Never the message of the org: it may quote the value, and a warning is read by anyone who sees the run. */
+const refusedIn = (refusedBy, rows) =>
+  `a ${String(refusedBy).replace('-', ' ')} refused its value in ${rows} record${rows === 1 ? '' : 's'}`;
+
 const REMOVED = {
   'not-in-target': 'the org does not have it, or hides it from its admin',
   'not-createable': 'the admin of the org may not set it',
@@ -43,7 +47,7 @@ function ofLoad(answer) {
       .map(({ field, refusedBy, rows }) => ({
         object: objectApiName,
         fields: [field],
-        why: `a ${String(refusedBy).replace('-', ' ')} refused its value in ${rows} record${rows === 1 ? '' : 's'}`,
+        why: refusedIn(refusedBy, rows),
       })),
   );
   return [...removed, ...refused];
@@ -56,16 +60,53 @@ const NOT_TAKEN = {
   unclassified: 'the org does not have it, or hides it from its admin',
 };
 
-/** A clone from another org: the fields that share an object and a reason, together. */
+/**
+ * A clone from another org: the fields the org takes no value of, those that
+ * share an object and a reason together, those read masked, then the values
+ * the org refused.
+ */
 function ofClone(answer) {
+  const { fieldsNotWritten, encryptedFieldsLeftOut, ...refusals } = answer?.result ?? {};
   const alike = Map.groupBy(
-    list(answer?.result?.fieldsNotWritten),
+    list(fieldsNotWritten),
     ({ objectApiName, reason }) => `${objectApiName} ${reason}`,
   );
-  return [...alike.values()].map((entries) => ({
+  const notTaken = [...alike.values()].map((entries) => ({
     object: entries[0].objectApiName,
     fields: entries.map(({ field }) => field),
     why: NOT_TAKEN[entries[0].reason] ?? entries[0].reason,
+  }));
+  const masked = list(encryptedFieldsLeftOut).map(({ objectApiName, fields }) => ({
+    object: objectApiName,
+    fields,
+    why: 'encrypted, and hidden from the user the source org is read as',
+  }));
+  return [...notTaken, ...masked, ...refusedOf(refusals)];
+}
+
+/** The values the org refused of a clone, a field and what refused it once, with its records. */
+function refusedOf({ writtenWithoutFields, lookupsLeftEmptyByFilter }) {
+  const refused = new Map();
+  const at = (object, field, refusedBy) => {
+    const key = `${object}.${field} ${refusedBy}`;
+    if (!refused.has(key)) refused.set(key, { object, field, refusedBy, rows: 0 });
+    return refused.get(key);
+  };
+  for (const { objectApiName, fields } of list(writtenWithoutFields)) {
+    for (const { field, refusedBy = 'validation-rule', rows } of list(fields)) {
+      // A record whose owner is inactive goes to the user it is written as: not empty.
+      if (refusedBy !== 'inactive-owner') at(objectApiName, field, refusedBy).rows += rows;
+    }
+  }
+  // Every lookup a filter refused, those above among them.
+  for (const { objectApiName, field, records } of list(lookupsLeftEmptyByFilter)) {
+    const lookup = at(objectApiName, field, 'lookup-filter');
+    lookup.rows = Math.max(lookup.rows, records);
+  }
+  return [...refused.values()].map(({ object, field, refusedBy, rows }) => ({
+    object,
+    fields: [field],
+    why: refusedIn(refusedBy, rows),
   }));
 }
 
