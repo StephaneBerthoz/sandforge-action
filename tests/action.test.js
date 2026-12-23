@@ -223,8 +223,8 @@ describe('a job that does not go through', () => {
     assert.equal(j.words().at(-1), 'sf org login jwt');
     assert.deepEqual(j.filesWithKey(), []);
     const post = await j.post();
-    assert.match(post.log, /there is nothing to delete/);
-    assert.equal(j.words().at(-1), 'sf org login jwt');
+    assert.match(post.log, /No scratch org was asked for: there is nothing to delete/);
+    assert.ok(!j.words().includes('sf data query'));
   });
 
   it('says the Dev Hub has no place left, and what frees one', async () => {
@@ -241,6 +241,12 @@ describe('a job that does not go through', () => {
     assert.match(post.log, /holds no scratch org .* there is nothing to delete/);
     assert.doesNotMatch(post.log, /::warning::/);
     assert.ok(!j.words().includes('sf data delete record'));
+  });
+
+  it('says what sf printed when it gave no answer', async () => {
+    const j = job({ world: { broken: 'org' } });
+    const main = await j.main();
+    assert.match(errors(main.log).join(), /exit code 1 and no answer: Error: Cannot find module/);
   });
 
   it('costs no scratch org when the data file is refused', async () => {
@@ -345,6 +351,18 @@ describe('a cancelled job', () => {
     assert.ok(Date.now() - at < 7_500, 'the runner sends its second signal after 7.5 seconds');
     await j.post();
     assert.deepEqual(j.world().orgs, []);
+  });
+
+  it('closes the session of the Dev Hub when it was cut as it signed in', async () => {
+    const j = job({ world: { loginHangs: true } });
+    await j.main(async (child) => {
+      await j.called('org login jwt');
+      while (!j.world().sessions[HUB]) await new Promise((resolve) => setTimeout(resolve, 20));
+      child.kill('SIGINT');
+    });
+    assert.deepEqual(j.filesWithKey(), []);
+    await j.post();
+    assert.deepEqual(j.world().sessions, {});
   });
 
   it('starts nothing more once it is cancelled', async () => {

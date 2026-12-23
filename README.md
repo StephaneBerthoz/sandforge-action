@@ -90,6 +90,7 @@ Two things to know:
 - It runs on Linux and macOS runners, with Node 22.20 or later, or 24.5 or later. `ubuntu-latest` has it; elsewhere, put `actions/setup-node` first.
 - Put it before the steps that run your project's own code, such as `npm ci`.
 - On a self-hosted runner, give each runner a user of its own: `sf` keeps its sessions by user, and a job closes those it opened, the Dev Hub's included.
+- `@v1` moves with each fix. Name a commit instead to hold one version.
 - To open an org you kept, sign in from your machine with the same app: `sf org login jwt --username <username> --client-id <consumer key> --jwt-key-file server.key --instance-url https://test.salesforce.com`.
 
 [MIT](LICENSE)

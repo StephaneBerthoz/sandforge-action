@@ -66,7 +66,7 @@ export function isOnPath(program) {
  * Runs a program to its end. With `show`, what it prints goes to the log;
  * without, it is given back, for the caller to say what matters of it.
  *
- * @returns {Promise<{ code: number | null, out: string, late: boolean }>}
+ * @returns {Promise<{ code: number | null, out: string, err: string, late: boolean }>}
  */
 export function run(program, args, { cwd, minutes, show = false }) {
   if (stopped) return Promise.reject(new Stopped());
@@ -75,12 +75,14 @@ export function run(program, args, { cwd, minutes, show = false }) {
       cwd,
       env: environment(),
       detached: true,
-      stdio: show ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'ignore'],
+      stdio: show ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
     });
     running = child;
     let out = '';
+    let err = '';
     let late = false;
     child.stdout?.setEncoding('utf8').on('data', (text) => (out += text));
+    child.stderr?.setEncoding('utf8').on('data', (text) => (err += text));
     const timer = setTimeout(() => {
       late = true;
       end(child);
@@ -89,20 +91,20 @@ export function run(program, args, { cwd, minutes, show = false }) {
       clearTimeout(timer);
       running = undefined;
     };
-    child.on('error', (err) => {
+    child.on('error', (failure) => {
       over();
       reject(
-        err.code === 'ENOENT'
+        failure.code === 'ENOENT'
           ? new Refusal(
               `${program} is not on this runner: add a step with actions/setup-node before this one.`,
             )
-          : err,
+          : failure,
       );
     });
     child.on('close', (code) => {
       over();
       if (stopped) reject(new Stopped());
-      else resolve({ code, out, late });
+      else resolve({ code, out, err, late });
     });
   });
 }

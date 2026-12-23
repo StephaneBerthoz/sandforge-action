@@ -18,17 +18,19 @@ async function post() {
   const key = secretInput('hub-jwt-key');
 
   const username = savedState('username');
-  if (!username) {
-    say('No scratch org was asked for: there is nothing to delete.');
-    return;
-  }
-  process.env.PATH = savedState('path');
   const temp = process.env.RUNNER_TEMP;
   const hub = {
     clientId,
     username: savedState('hub-username'),
     instanceUrl: savedState('hub-instance-url'),
   };
+  if (hub.username) process.env.PATH = savedState('path');
+  if (!username) {
+    say('No scratch org was asked for: there is nothing to delete.');
+    // The step may have been cut as sf signed in.
+    if (hub.username) await signOut(hub.username, temp);
+    return;
+  }
   const days = savedState('days') === '1' ? 'one day' : `${savedState('days')} days`;
 
   if (savedState('keep') === 'true') {
@@ -40,9 +42,9 @@ async function post() {
   }
 
   // An input read again as empty leaves the session of the main step, good for a while.
-  const signInAgain = async () =>
+  const signInAgain = async (minutes) =>
     key
-      ? withKeyFile(readKey(key), temp, (file) => signIn(hub, file, { cwd: temp, minutes: 1 }))
+      ? withKeyFile(readKey(key), temp, (file) => signIn(hub, file, { cwd: temp, minutes }))
       : { ok: true };
   const end = await deleteScratchOrg(
     { hubUsername: hub.username, username },
@@ -50,10 +52,11 @@ async function post() {
   ).catch((err) => ({ why: err.message }));
   await signOut(username, temp);
   await signOut(hub.username, temp);
-  if (end.deleted) say(`Deleted the scratch org ${username}.`);
-  else if (end.absent)
+  if (end.deleted) {
+    say(`Deleted the scratch org ${username}.`);
+  } else if (end.absent) {
     say(`The Dev Hub holds no scratch org ${username}: there is nothing to delete.`);
-  else {
+  } else {
     warning(
       `The scratch org ${username} may still be there: ${end.why}. Delete it in the Active Scratch Orgs of your Dev Hub; else Salesforce does ${days} after its creation, and it takes a place until then.`,
     );

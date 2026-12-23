@@ -11,6 +11,11 @@ import { flagsOf, readWorld, record, writeWorld } from './world.js';
 const args = process.argv.slice(2);
 record('sf', args);
 
+if (readWorld().broken === args[0]) {
+  console.error('Error: Cannot find module');
+  process.exit(1);
+}
+
 const FLAGS = {
   'org login jwt': {
     '--client-id': 'value',
@@ -64,6 +69,8 @@ if (command === 'org login jwt') {
   }
   world.sessions[flags['--username']] = { keyFile: file };
   writeWorld(world);
+  // Signed in, and cut before it could say so.
+  if (world.loginHangs) await new Promise(() => setInterval(() => {}, 1000));
   answer({ username: flags['--username'], orgId: '00D000000000001AAA', isDevHub: true });
 }
 

@@ -77,8 +77,9 @@ async function haveSf(version, temp) {
     addToPath(join(folder, 'node_modules', '.bin'));
   }
   const { code, out } = await run('sf', ['--version'], { cwd: temp, minutes: 1 });
-  if (code !== 0)
+  if (code !== 0) {
     throw new Refusal('The sf on this runner does not start: run sf --version there.');
+  }
   say(out.trim());
 }
 

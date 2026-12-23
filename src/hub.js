@@ -7,9 +7,9 @@ import { Refusal } from './refusal.js';
 /** How long the Dev Hub has to finish an org, past which its creation fails. */
 const CREATE_MINUTES = 20;
 
-/** One sf command, its JSON answer read. What sf prints stays out of the log: only `why` is said. */
+/** One sf command, its JSON answer read. The answer stays out of the log: only `why` is said. */
 async function sf(args, { cwd, minutes }) {
-  const { code, out, late } = await run('sf', [...args, '--json'], { cwd, minutes });
+  const { code, out, err, late } = await run('sf', [...args, '--json'], { cwd, minutes });
   let answer;
   try {
     answer = JSON.parse(out);
@@ -17,11 +17,11 @@ async function sf(args, { cwd, minutes }) {
     // Said below: sf ended without an answer.
   }
   if (code === 0 && answer) return { ok: true, result: answer.result };
-  let why =
-    answer?.message ??
-    `sf ${args.slice(0, 3).join(' ')} ended with exit code ${code} and no answer`;
-  if (late) why = `sf ${args.slice(0, 3).join(' ')} did not end within ${minutes} minutes`;
-  return { ok: false, why, name: answer?.name ?? '' };
+  const command = `sf ${args.slice(0, 3).join(' ')}`;
+  if (late) return { ok: false, why: `${command} took too long to answer` };
+  const said = err.trim().split('\n').slice(0, 5).join('\n') || 'it printed nothing';
+  const why = answer?.message ?? `${command} ended with exit code ${code} and no answer: ${said}`;
+  return { ok: false, why, name: answer?.name };
 }
 
 export async function signIn(hub, keyFile, { cwd, minutes = 3 }) {
@@ -65,7 +65,7 @@ export async function createScratchOrg(
     { cwd, minutes: CREATE_MINUTES + 5 },
   );
   if (answer.ok) return { username: answer.result?.username, orgId: answer.result?.orgId };
-  if (/LIMIT_EXCEEDED|scratch org (?:signup )?limit/i.test(`${answer.name} ${answer.why}`)) {
+  if (/LIMIT_EXCEEDED|scratch org (?:signup )?limit/i.test(`${answer.name ?? ''} ${answer.why}`)) {
     throw new Refusal(
       `The Dev Hub has no place left for a scratch org (${answer.why}). Delete one in its Active Scratch Orgs, or wait until one expires; the daily count is over the last 24 hours. Then run the job again.`,
     );
@@ -105,9 +105,9 @@ export async function refuseAnotherOrg({ username, orgId }, cwd) {
 }
 
 /** The id of the org's record in the Dev Hub, whether it is still being made, or why neither is known. */
-async function lookUp(hubUsername, username, cwd) {
+async function lookUp(hubUsername, username, { cwd, minutes }) {
   const ask = (soql) =>
-    sf(['data', 'query', '--target-org', hubUsername, '--query', soql], { cwd, minutes: 0.75 });
+    sf(['data', 'query', '--target-org', hubUsername, '--query', soql], { cwd, minutes });
   // The query sf itself finds the org to delete by.
   const active = await ask(`SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '${username}'`);
   if (!active.ok) return { why: active.why };
@@ -136,17 +136,19 @@ export async function deleteScratchOrg(
   { hubUsername, username },
   { cwd, deadline, seconds = 5, signInAgain },
 ) {
+  // The last command started before the deadline ends soon after it.
+  const minutes = () => Math.min(0.75, Math.max(0.1, (deadline - Date.now()) / 60_000));
   let signedIn = false;
   let absent = 0;
   let why = 'the Dev Hub was not asked in time';
   while (Date.now() < deadline) {
     if (!signedIn) {
-      const session = await signInAgain();
+      const session = await signInAgain(minutes());
       signedIn = session.ok;
       if (!signedIn) why = session.why;
     }
     if (signedIn) {
-      const seen = await lookUp(hubUsername, username, cwd);
+      const seen = await lookUp(hubUsername, username, { cwd, minutes: minutes() });
       // A request sent as the job was cut shows a moment later: one look is not enough.
       if (seen.absent && ++absent === 2) return { absent: true };
       if (!seen.absent) absent = 0;
@@ -157,7 +159,7 @@ export async function deleteScratchOrg(
             ...['data', 'delete', 'record', '--target-org', hubUsername],
             ...['--sobject', 'ActiveScratchOrg', '--record-id', seen.id],
           ],
-          { cwd, minutes: 0.75 },
+          { cwd, minutes: minutes() },
         );
         if (gone.ok) return { deleted: true };
         why = gone.why;
