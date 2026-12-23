@@ -114,9 +114,11 @@ if (command === 'data query') {
     records(found.flatMap((org) => (org.status === 'Active' ? [{ Id: org.id }] : [])));
   } else if (/^SELECT Username, SignupUsername FROM ScratchOrgInfo WHERE Status IN/.test(soql)) {
     const making = world.orgs.filter((org) => org.status === 'Creating');
-    records(making.map((org) => ({ Username: org.username, SignupUsername: null })));
-    // Done by the next look.
-    for (const org of making) org.status = 'Active';
+    // Some Dev Hubs show no name of an org until it is made.
+    const name = (org) => (world.namesHidden ? null : org.username);
+    records(making.map((org) => ({ Username: name(org), SignupUsername: null })));
+    // Done by the next look, but for one that never is.
+    for (const org of making) if (!org.stuck) org.status = 'Active';
     writeWorld(world);
   } else refuse('MALFORMED_QUERY', soql);
 }

@@ -117,12 +117,17 @@ async function lookUp(hubUsername, username, { cwd, minutes }) {
     "SELECT Username, SignupUsername FROM ScratchOrgInfo WHERE Status IN ('New', 'Creating') AND CreatedDate = LAST_N_DAYS:1",
   );
   if (!asked.ok) return { why: asked.why };
-  const making = (asked.result?.records ?? []).some((row) =>
-    [row.Username, row.SignupUsername].some(
-      (name) => name?.toLowerCase() === username.toLowerCase(),
-    ),
+  const making = (asked.result?.records ?? []).map((row) =>
+    [row.Username, row.SignupUsername].filter(Boolean).map((name) => name.toLowerCase()),
   );
-  return making ? { why: 'the Dev Hub was still creating it' } : { absent: true };
+  if (making.some((names) => names.includes(username.toLowerCase()))) {
+    return { why: 'the Dev Hub was still creating it' };
+  }
+  // Some Dev Hubs show no name of an org until it is made: it may be this one.
+  if (making.some((names) => names.length === 0)) {
+    return { why: 'the Dev Hub was still creating an org, and did not say which' };
+  }
+  return { absent: true };
 }
 
 /**

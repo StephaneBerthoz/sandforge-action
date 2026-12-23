@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { deleteScratchOrg } from '../src/hub.js';
 import { HUB, Job } from './bench.js';
 
@@ -34,6 +34,28 @@ it('waits for an org the Dev Hub is still making, then deletes it', async () => 
   const { end, j } = await deleteIn({ orgs: [{ ...org, status: 'Creating' }] });
   assert.deepEqual(end, { deleted: true });
   assert.deepEqual(j.world().orgs, []);
+});
+
+describe('a Dev Hub that shows no name of an org until it is made', () => {
+  const making = { ...org, status: 'Creating' };
+
+  it('has its org waited for, then deleted', async () => {
+    const { end, j } = await deleteIn({ orgs: [making], namesHidden: true });
+    assert.deepEqual(end, { deleted: true });
+    assert.deepEqual(j.world().orgs, []);
+  });
+
+  it('is never said to hold none while one is in the making', async () => {
+    const { end } = await deleteIn({ orgs: [{ ...making, stuck: true }], namesHidden: true });
+    assert.deepEqual(end, { why: 'the Dev Hub was still creating an org, and did not say which' });
+  });
+
+  it('holds none once the one in the making turned out to be another', async () => {
+    const other = { ...making, username: 'someone@example.com' };
+    const { end, j } = await deleteIn({ orgs: [other], namesHidden: true });
+    assert.deepEqual(end, { absent: true });
+    assert.equal(j.world().orgs.length, 1);
+  });
 });
 
 it('says there is none only once the Dev Hub said so twice', async () => {
