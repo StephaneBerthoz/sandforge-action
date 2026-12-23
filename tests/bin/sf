@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Stands in for the Salesforce CLI. It refuses as sf 2.162.7 does: an unknown
+ * flag, a key file that is not there, an org it holds no session of, a Dev Hub
+ * with no place left. It signs in to a new org with the key file of the hub.
+ */
+
+import { existsSync } from 'node:fs';
+import { flagsOf, readWorld, record, writeWorld } from './world.js';
+
+const args = process.argv.slice(2);
+record('sf', args);
+
+const FLAGS = {
+  'org login jwt': {
+    '--client-id': 'value',
+    '--jwt-key-file': 'value',
+    '--username': 'value',
+    '--instance-url': 'value',
+  },
+  'org create scratch': {
+    '--definition-file': 'value',
+    '--target-dev-hub': 'value',
+    '--username': 'value',
+    '--alias': 'value',
+    '--duration-days': 'value',
+    '--wait': 'value',
+  },
+  'org logout': { '--target-org': 'value', '--no-prompt': 'flag' },
+  'data query': { '--target-org': 'value', '--query': 'value' },
+  'data delete record': { '--target-org': 'value', '--sobject': 'value', '--record-id': 'value' },
+  'project deploy start': { '--target-org': 'value', '--wait': 'value' },
+};
+
+const answer = (result) => console.log(JSON.stringify({ status: 0, result, warnings: [] }));
+function refuse(name, message, code = 1) {
+  console.log(JSON.stringify({ name, message, exitCode: code, status: code, stack: name }));
+  process.exit(code);
+}
+const noSession = (name) =>
+  refuse('NamedOrgNotFoundError', `No authorization information found for ${name}.`);
+
+if (args[0] === '--version') {
+  console.log('@salesforce/cli/2.162.7 linux-x64 node-v24.24.0');
+  process.exit(0);
+}
+
+const command = Object.keys(FLAGS).find((words) => args.join(' ').startsWith(`${words} `));
+if (!command) refuse('CommandNotFound', `${args.join(' ')} is not a sf command.`, 127);
+const { flags, unknown } = flagsOf(args.slice(command.split(' ').length), {
+  ...FLAGS[command],
+  '--json': 'flag',
+});
+if (unknown) refuse('NonExistentFlagsError', `Nonexistent flag: ${unknown}`, 2);
+
+const world = readWorld();
+const target = flags['--target-org'];
+
+if (command === 'org login jwt') {
+  const file = flags['--jwt-key-file'];
+  if (!existsSync(file)) refuse('Error', `No file found at ${file}`, 2);
+  if (world.loginRefused) {
+    refuse('JwtGrantError', "Error authenticating with JWT.\nuser hasn't approved this consumer");
+  }
+  world.sessions[flags['--username']] = { keyFile: file };
+  writeWorld(world);
+  answer({ username: flags['--username'], orgId: '00D000000000001AAA', isDevHub: true });
+}
+
+if (command === 'org create scratch') {
+  const hub = world.sessions[flags['--target-dev-hub']];
+  if (!hub) noSession(flags['--target-dev-hub']);
+  if (!existsSync(flags['--definition-file'])) refuse('Error', 'No file found', 2);
+  if (world.places === 0) {
+    refuse(
+      'LIMIT_EXCEEDED',
+      'The signup request failed because this organization has reached its active scratch org limit',
+    );
+  }
+  const username = flags['--username'];
+  world.orgs.push({ id: '2SR000000000001AAA', username, status: world.creation ?? 'Active' });
+  writeWorld(world);
+  if (world.creation === 'Creating') {
+    // Still polling the Dev Hub when the job is cut.
+    setInterval(() => {}, 1000);
+  } else {
+    if (!existsSync(hub.keyFile)) refuse('JwtAuthError', `ENOENT: ${hub.keyFile}`);
+    world.sessions[username] = { keyFile: hub.keyFile };
+    writeWorld(world);
+    answer({ username, orgId: '00D000000000002AAA', scratchOrgInfo: {}, warnings: [] });
+  }
+}
+
+if (command === 'data query') {
+  if (!world.sessions[target]) noSession(target);
+  const soql = flags['--query'];
+  const records = (rows) => answer({ records: rows, totalSize: rows.length, done: true });
+  if (soql === 'SELECT Id, IsSandbox FROM Organization') {
+    records([world.organization ?? { Id: '00D000000000002AAA', IsSandbox: true }]);
+  } else if (world.queriesRefused) {
+    refuse('INVALID_TYPE', "sObject type 'ActiveScratchOrg' is not supported.");
+  } else if (soql.includes('FROM ActiveScratchOrg')) {
+    const username = /^SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '([^']+)'$/.exec(
+      soql,
+    )[1];
+    const found = world.orgs.filter((org) => org.username === username);
+    records(found.flatMap((org) => (org.status === 'Active' ? [{ Id: org.id }] : [])));
+  } else if (/^SELECT Username, SignupUsername FROM ScratchOrgInfo WHERE Status IN/.test(soql)) {
+    const making = world.orgs.filter((org) => org.status === 'Creating');
+    records(making.map((org) => ({ Username: org.username, SignupUsername: null })));
+    // Done by the next look.
+    for (const org of making) org.status = 'Active';
+    writeWorld(world);
+  } else refuse('MALFORMED_QUERY', soql);
+}
+
+if (command === 'data delete record') {
+  if (!world.sessions[target]) noSession(target);
+  const at = world.orgs.findIndex((org) => org.id === flags['--record-id']);
+  if (flags['--sobject'] !== 'ActiveScratchOrg' || at < 0) refuse('NOT_FOUND', 'No such record.');
+  world.orgs.splice(at, 1);
+  writeWorld(world);
+  answer({ id: flags['--record-id'], success: true, errors: [] });
+}
+
+if (command === 'org logout') {
+  if (!world.sessions[target]) noSession(target);
+  delete world.sessions[target];
+  writeWorld(world);
+  answer([target]);
+}
+
+if (command === 'project deploy start') {
+  if (!world.sessions[target]) noSession(target);
+  if (!existsSync('sfdx-project.json')) refuse('InvalidProjectWorkspaceError', 'No project here.');
+  console.log('Deploying');
+  process.exit(world.deployExit ?? 0);
+}

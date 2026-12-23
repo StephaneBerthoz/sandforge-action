@@ -1,0 +1,108 @@
+/**
+ * The programs the action runs: sf, npx, npm and node. Each is given a list
+ * of arguments, never a line a shell would read.
+ */
+
+import { spawn } from 'node:child_process';
+import { accessSync, constants } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { Refusal, Stopped } from './refusal.js';
+
+/** How long a program told to stop has: the runner kills the step 10 seconds after a cancel. */
+const GRACE_MS = 3_000;
+
+let running;
+let stopped = false;
+
+/** Ends a program and all it started: each runs in a process group of its own. */
+function end(child) {
+  const signal = (name) => {
+    try {
+      process.kill(-child.pid, name);
+    } catch {
+      // It ended by itself.
+    }
+  };
+  signal('SIGTERM');
+  setTimeout(() => signal('SIGKILL'), GRACE_MS).unref();
+}
+
+/**
+ * A cancelled job sends its signal to this process alone. The program under
+ * way is ended too and none is started after it, so each `finally` on the way
+ * out runs before the runner's kill.
+ */
+export function listenForStops() {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      stopped = true;
+      if (running) end(running);
+    });
+  }
+}
+
+/**
+ * The environment of a program: the step's, without what the runner gave this
+ * action alone, its inputs, the key among them, its state, its files and its
+ * tokens.
+ */
+function environment() {
+  const own = /^(?:INPUT_|STATE_|ACTIONS_)|^GITHUB_(?:OUTPUT|STATE|ENV|PATH|STEP_SUMMARY)$/;
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !own.test(name)));
+}
+
+export function isOnPath(program) {
+  return (process.env.PATH ?? '').split(delimiter).some((folder) => {
+    try {
+      accessSync(join(folder, program), constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Runs a program to its end. With `show`, what it prints goes to the log;
+ * without, it is given back, for the caller to say what matters of it.
+ *
+ * @returns {Promise<{ code: number | null, out: string, late: boolean }>}
+ */
+export function run(program, args, { cwd, minutes, show = false }) {
+  if (stopped) return Promise.reject(new Stopped());
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, {
+      cwd,
+      env: environment(),
+      detached: true,
+      stdio: show ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'ignore'],
+    });
+    running = child;
+    let out = '';
+    let late = false;
+    child.stdout?.setEncoding('utf8').on('data', (text) => (out += text));
+    const timer = setTimeout(() => {
+      late = true;
+      end(child);
+    }, minutes * 60_000);
+    const over = () => {
+      clearTimeout(timer);
+      running = undefined;
+    };
+    child.on('error', (err) => {
+      over();
+      reject(
+        err.code === 'ENOENT'
+          ? new Refusal(
+              `${program} is not on this runner: add a step with actions/setup-node before this one.`,
+            )
+          : err,
+      );
+    });
+    child.on('close', (code) => {
+      over();
+      if (stopped) reject(new Stopped());
+      else resolve({ code, out, late });
+    });
+  });
+}

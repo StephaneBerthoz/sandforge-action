@@ -1,0 +1,167 @@
+/** What is asked of the Dev Hub, and of the new org before anything is written to it, through sf. */
+
+import { setTimeout as pause } from 'node:timers/promises';
+import { run } from './programs.js';
+import { Refusal } from './refusal.js';
+
+/** How long the Dev Hub has to finish an org, past which its creation fails. */
+const CREATE_MINUTES = 20;
+
+/** One sf command, its JSON answer read. What sf prints stays out of the log: only `why` is said. */
+async function sf(args, { cwd, minutes }) {
+  const { code, out, late } = await run('sf', [...args, '--json'], { cwd, minutes });
+  let answer;
+  try {
+    answer = JSON.parse(out);
+  } catch {
+    // Said below: sf ended without an answer.
+  }
+  if (code === 0 && answer) return { ok: true, result: answer.result };
+  let why =
+    answer?.message ??
+    `sf ${args.slice(0, 3).join(' ')} ended with exit code ${code} and no answer`;
+  if (late) why = `sf ${args.slice(0, 3).join(' ')} did not end within ${minutes} minutes`;
+  return { ok: false, why, name: answer?.name ?? '' };
+}
+
+export async function signIn(hub, keyFile, { cwd, minutes = 3 }) {
+  return sf(
+    [
+      ...['org', 'login', 'jwt'],
+      ...['--client-id', hub.clientId],
+      ...['--jwt-key-file', keyFile],
+      ...['--username', hub.username],
+      ...['--instance-url', hub.instanceUrl],
+    ],
+    { cwd, minutes },
+  );
+}
+
+/** sf forgets the session of an org. It asks nothing of the org. */
+export async function signOut(username, cwd) {
+  await sf(['org', 'logout', '--target-org', username, '--no-prompt'], { cwd, minutes: 0.5 });
+}
+
+/**
+ * Asks the Dev Hub for the org, by a username chosen here: the post step finds
+ * it by that name even when this one was cut before sf answered.
+ *
+ * @returns {Promise<{ username: string, orgId: string }>}
+ */
+export async function createScratchOrg(
+  { hubUsername, username, definitionFile, alias, days },
+  cwd,
+) {
+  const answer = await sf(
+    [
+      ...['org', 'create', 'scratch'],
+      ...['--definition-file', definitionFile],
+      ...['--target-dev-hub', hubUsername],
+      ...['--username', username],
+      ...['--alias', alias],
+      ...['--duration-days', String(days)],
+      ...['--wait', String(CREATE_MINUTES)],
+    ],
+    { cwd, minutes: CREATE_MINUTES + 5 },
+  );
+  if (answer.ok) return { username: answer.result?.username, orgId: answer.result?.orgId };
+  if (/LIMIT_EXCEEDED|scratch org (?:signup )?limit/i.test(`${answer.name} ${answer.why}`)) {
+    throw new Refusal(
+      `The Dev Hub has no place left for a scratch org (${answer.why}). Delete one in its Active Scratch Orgs, or wait until one expires; the daily count is over the last 24 hours. Then run the job again.`,
+    );
+  }
+  throw new Refusal(`The scratch org was not created: ${answer.why}`);
+}
+
+/**
+ * Refuses to go on unless the org that answers to the username is the one just
+ * created. A scratch org says it is a sandbox; a production org never does.
+ */
+export async function refuseAnotherOrg({ username, orgId }, cwd) {
+  const answer = await sf(
+    [
+      ...['data', 'query', '--target-org', username],
+      ...['--query', 'SELECT Id, IsSandbox FROM Organization'],
+    ],
+    { cwd, minutes: 3 },
+  );
+  if (!answer.ok) {
+    throw new Refusal(
+      `${username} did not say what org it is (${answer.why}). Nothing was written to it.`,
+    );
+  }
+  const org = answer.result?.records?.[0];
+  if (org?.IsSandbox !== true) {
+    throw new Refusal(
+      `${username} is no scratch org: its Organization record does not say it is a sandbox. Nothing was written to it.`,
+    );
+  }
+  // sf gives an Id in 15 characters or 18, the last three a checksum.
+  if (!orgId || org.Id?.slice(0, 15) !== orgId.slice(0, 15)) {
+    throw new Refusal(
+      `${username} leads to another org than the one just created. Nothing was written to it.`,
+    );
+  }
+}
+
+/** The id of the org's record in the Dev Hub, whether it is still being made, or why neither is known. */
+async function lookUp(hubUsername, username, cwd) {
+  const ask = (soql) =>
+    sf(['data', 'query', '--target-org', hubUsername, '--query', soql], { cwd, minutes: 0.75 });
+  // The query sf itself finds the org to delete by.
+  const active = await ask(`SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '${username}'`);
+  if (!active.ok) return { why: active.why };
+  const id = active.result?.records?.[0]?.Id;
+  if (id) return { id };
+  const asked = await ask(
+    "SELECT Username, SignupUsername FROM ScratchOrgInfo WHERE Status IN ('New', 'Creating') AND CreatedDate = LAST_N_DAYS:1",
+  );
+  if (!asked.ok) return { why: asked.why };
+  const making = (asked.result?.records ?? []).some((row) =>
+    [row.Username, row.SignupUsername].some((name) => name?.toLowerCase() === username),
+  );
+  return making ? { why: 'the Dev Hub was still creating it' } : { absent: true };
+}
+
+/**
+ * Deletes the org, waiting for the Dev Hub to finish one a cancelled job left
+ * in the making. Whatever fails is tried again until the deadline.
+ *
+ * @returns {Promise<{ deleted?: true, absent?: true, why?: string }>} Why it
+ *   may still be there, when it may.
+ */
+export async function deleteScratchOrg(
+  { hubUsername, username },
+  { cwd, deadline, seconds = 5, signInAgain },
+) {
+  let signedIn = false;
+  let absent = 0;
+  let why = 'the Dev Hub was not asked in time';
+  while (Date.now() < deadline) {
+    if (!signedIn) {
+      const session = await signInAgain();
+      signedIn = session.ok;
+      if (!signedIn) why = session.why;
+    }
+    if (signedIn) {
+      const seen = await lookUp(hubUsername, username, cwd);
+      // A request sent as the job was cut shows a moment later: one look is not enough.
+      if (seen.absent && ++absent === 2) return { absent: true };
+      if (!seen.absent) absent = 0;
+      if (seen.why) why = seen.why;
+      if (seen.id) {
+        const gone = await sf(
+          [
+            ...['data', 'delete', 'record', '--target-org', hubUsername],
+            ...['--sobject', 'ActiveScratchOrg', '--record-id', seen.id],
+          ],
+          { cwd, minutes: 0.75 },
+        );
+        if (gone.ok) return { deleted: true };
+        why = gone.why;
+      }
+    }
+    await pause(seconds * 1000);
+  }
+  return { why };
+}

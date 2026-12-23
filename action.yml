@@ -1,0 +1,66 @@
+name: SandForge scratch org
+description: Creates a scratch org for the job, deploys your metadata, fills it from your sandforge.yaml, and deletes it at the end.
+author: Stephane Berthoz
+
+branding:
+  icon: box
+  color: blue
+
+inputs:
+  hub-client-id:
+    description: The consumer key of the app the CI user of your Dev Hub signs in through. Give it from a secret.
+    required: true
+  hub-jwt-key:
+    description: The private key of the certificate that app holds, whole, its BEGIN and END lines included. Give it from a secret.
+    required: true
+  hub-username:
+    description: The username of the CI user of your Dev Hub.
+    required: true
+  hub-instance-url:
+    description: Where that user signs in, https://login.salesforce.com or the My Domain of the Dev Hub.
+    default: https://login.salesforce.com
+  working-directory:
+    description: The folder of your Salesforce project, from the root of the repository.
+    default: .
+  definition-file:
+    description: The scratch org definition file, from the working directory.
+    default: config/project-scratch-def.json
+  sandforge-file:
+    description: The file that says the data your tests need, from the working directory.
+    default: sandforge.yaml
+  deploy:
+    description: true deploys the metadata of your project before the data goes in, false does not.
+    default: 'true'
+  alias:
+    description: The sf alias the steps after this one name the org by.
+    default: ci
+  days:
+    description: The days after which Salesforce deletes the org by itself, 1 to 30, should the job not have done it.
+    default: '1'
+  keep:
+    description: true leaves the org there at the end of the job, until its days are over.
+    default: 'false'
+  fail-on-fork:
+    description: true makes the step fail, instead of ending with a notice, for a pull request it creates no org for, one from a fork or from Dependabot.
+    default: 'false'
+  sandforge-version:
+    description: The version of the sandforge npm package, an exact one.
+    default: 1.93.0
+  sf-version:
+    description: The version of the Salesforce CLI to install when the runner has none, an exact one.
+    default: 2.162.7
+
+outputs:
+  ready:
+    description: true once the org holds your metadata and your data, false when none was created for this pull request.
+  alias:
+    description: The sf alias of the scratch org.
+  username:
+    description: The username of the scratch org.
+
+runs:
+  using: node24
+  main: src/main.js
+  post: src/post.js
+  # Whatever the job came to: a failed step, a cancelled run.
+  post-if: always()

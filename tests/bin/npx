@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+/** Stands in for npx, which runs the sandforge package. */
+
+import { existsSync } from 'node:fs';
+import { flagsOf, readWorld, record } from './world.js';
+
+const args = process.argv.slice(2);
+record('npx', args);
+
+const world = readWorld();
+const [yes, name, env, verb, ...rest] = args;
+if (yes !== '-y' || !/^sandforge@\d+\.\d+\.\d+$/.test(name) || env !== 'env') process.exit(127);
+const known = {
+  validate: { '--file': 'value' },
+  apply: { '--org': 'value', '--file': 'value', '--yes': 'flag' },
+}[verb];
+const { flags, unknown } = flagsOf(rest, known ?? {});
+if (!known || unknown || !existsSync(flags['--file'])) process.exit(2);
+
+if (verb === 'validate') process.exit(world.validateExit ?? 0);
+
+if (!world.sessions[flags['--org']]) process.exit(1);
+console.log('::error::a line of the data');
+if (world.applyHangs) setInterval(() => {}, 1000);
+else process.exit(world.applyExit ?? 0);

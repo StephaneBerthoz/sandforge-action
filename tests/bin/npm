@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+/** Stands in for npm, which installs the Salesforce CLI where the runner has none. */
+
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readWorld, record } from './world.js';
+
+const args = process.argv.slice(2);
+record('npm', args);
+
+if (readWorld().npmFails) process.exit(1);
+if (args[0] !== 'install' || !/^@salesforce\/cli@\d+\.\d+\.\d+$/.test(args.at(-1))) process.exit(2);
+const folder = join('node_modules', '.bin');
+mkdirSync(folder, { recursive: true });
+const sf = join(folder, 'sf');
+writeFileSync(sf, `#!/bin/sh\nexec "${fileURLToPath(new URL('sf', import.meta.url))}" "$@"\n`);
+chmodSync(sf, 0o755);
