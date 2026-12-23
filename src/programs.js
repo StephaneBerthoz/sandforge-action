@@ -75,7 +75,9 @@ export function run(program, args, { cwd, minutes, show = false }) {
       cwd,
       env: environment(),
       detached: true,
-      stdio: show ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
+      // All it shows goes to stdout: the runner reads the lines of stderr ahead
+      // of the one on stdout that tells it to obey none of them.
+      stdio: show ? ['ignore', 1, 1] : ['ignore', 'pipe', 'pipe'],
     });
     running = child;
     let out = '';

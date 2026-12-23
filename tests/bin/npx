@@ -21,5 +21,6 @@ if (verb === 'validate') process.exit(world.validateExit ?? 0);
 
 if (!world.sessions[flags['--org']]) process.exit(1);
 console.log('::error::a line of the data');
+console.error('::error::another, on stderr');
 if (world.applyHangs) setInterval(() => {}, 1000);
 else process.exit(world.applyExit ?? 0);

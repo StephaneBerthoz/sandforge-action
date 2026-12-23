@@ -551,6 +551,15 @@ describe('the programs it runs', () => {
     assert.ok(lines.indexOf(`::${token}::`) > at);
   });
 
+  it('gives the runner one stream to read: it reads the lines of stderr ahead of those of stdout', async () => {
+    const j = job();
+    const { log, onStderr } = await j.main();
+    assert.equal(onStderr, '');
+    const lines = log.split('\n');
+    const stop = lines.findLast((line) => line.startsWith('::stop-commands::'));
+    assert.ok(lines.indexOf('::error::another, on stderr') > lines.indexOf(stop));
+  });
+
   it('is obeyed again after each of them, one whose last line has no line break too', async () => {
     const j = job();
     const { log } = await j.main();

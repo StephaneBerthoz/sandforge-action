@@ -124,8 +124,12 @@ export class Job {
     const started = Date.now();
     const child = spawn(process.execPath, [join(ROOT, 'src', script)], { env });
     let log = '';
+    let onStderr = '';
     child.stdout.on('data', (text) => (log += text));
-    child.stderr.on('data', (text) => (log += text));
+    child.stderr.on('data', (text) => {
+      log += text;
+      onStderr += text;
+    });
     const ended = new Promise((resolve) => child.on('close', (code) => resolve(code)));
     // A step that hangs fails its test, and leaves nothing running.
     const guard = setTimeout(() => {
@@ -135,7 +139,7 @@ export class Job {
     await during?.(child);
     const code = await ended;
     clearTimeout(guard);
-    return { code, log, files, ms: Date.now() - started };
+    return { code, log, onStderr, files, ms: Date.now() - started };
   }
 
   async main(during) {
