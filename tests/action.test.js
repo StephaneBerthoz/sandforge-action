@@ -29,11 +29,11 @@ const flag = (call, name) => call.args[call.args.indexOf(name) + 1];
 const CREATED = ['sf org login jwt', 'sf org create scratch'];
 const READY = [
   'sf --version',
-  'npx -y sandforge@1.93.0 env validate',
+  'npx -y sandforge@1.94.0 env validate',
   ...CREATED,
   'sf data query',
   'sf project deploy start',
-  'npx -y sandforge@1.93.0 env apply',
+  'npx -y sandforge@1.94.0 env apply',
 ];
 const DELETED = ['sf data query', 'sf data delete record', 'sf org logout', 'sf org logout'];
 

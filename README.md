@@ -86,7 +86,7 @@ Commit the three files on a branch and open a pull request: its **Checks** tab s
 | `days`              | `1`                               | Days after which Salesforce deletes the org by itself, 1 to 30                                                 |
 | `keep`              | `false`                           | `true` leaves the org there after the job, until its days are over                                             |
 | `fail-on-fork`      | `false`                           | `true` makes the step red for [a pull request that gets no org](#pull-requests-from-forks-and-from-dependabot) |
-| `sandforge-version` | `1.93.0`                          | The version of the `sandforge` npm package                                                                     |
+| `sandforge-version` | `1.94.0`                          | The version of the `sandforge` npm package                                                                     |
 | `sf-version`        | `2.162.7`                         | The Salesforce CLI to install when the runner has none                                                         |
 
 Both versions are exact ones: `latest` is refused, so that a run does today what it did yesterday.
@@ -107,7 +107,7 @@ A custom field your project deploys is hidden from everybody in the new org, its
 permission-sets: Sales_Access, Service_Access
 ```
 
-They are given to the admin after your metadata is deployed and before the data goes in. A name the org does not have stops the step, which says which. When fields were left empty all the same, the step stays green and ends with a warning that names each one and says why. One gap: SandForge 1.93.0 does not name those of a `forge` resource, a clone from another org.
+They are given to the admin after your metadata is deployed and before the data goes in. A name the org does not have stops the step, which says which. When fields were left empty all the same, the step stays green and ends with a warning that names each one and says why.
 
 ## What it costs in scratch orgs
 

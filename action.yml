@@ -47,7 +47,7 @@ inputs:
     default: 'false'
   sandforge-version:
     description: The version of the sandforge npm package, an exact one.
-    default: 1.93.0
+    default: 1.94.0
   sf-version:
     description: The version of the Salesforce CLI to install when the runner has none, an exact one.
     default: 2.162.7
