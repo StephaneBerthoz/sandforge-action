@@ -164,6 +164,14 @@ export class Job {
     }
   }
 
+  /** Waits until the Dev Hub has the request for the org: the call is recorded a moment before. */
+  async requested() {
+    const end = Date.now() + 30_000;
+    while (Date.now() < end && this.world().orgs.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
   /** The runner's kill takes what the step had started too. */
   endLeftovers() {
     for (const { pid } of this.calls().slice(-1)) {

@@ -394,7 +394,7 @@ describe('the key of the Dev Hub', () => {
   it('is removed by the post step when the main one was killed outright', async () => {
     const j = job({ world: { creation: 'Creating' } });
     await j.main(async (child) => {
-      await j.called('org create scratch');
+      await j.requested();
       child.kill('SIGKILL');
     });
     assert.equal(j.filesWithKey().length, 1);
@@ -601,7 +601,7 @@ describe('a cancelled job', () => {
   it('removes the key at once, then deletes the org the Dev Hub was still making', async () => {
     const j = job({ world: { creation: 'Creating' } });
     const main = await j.main(async (child) => {
-      await j.called('org create scratch');
+      await j.requested();
       child.kill('SIGINT');
     });
     assert.equal(main.code, 1);
