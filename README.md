@@ -56,6 +56,8 @@ You need to be an admin of the org that will be your Dev Hub, and of the reposit
 
    A connected app does as well, where Salesforce Support still lets you create one. An org made through an External Client App needs the two `env` lines of the file above.
 
+   Salesforce takes a few minutes to know a new app. Until then, the step ends with `client identifier invalid`: run the job again.
+
 5. **Store three secrets** in the repository: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**.
 
    | Secret             | What to paste                                                 |
