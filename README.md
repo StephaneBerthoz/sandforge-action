@@ -90,7 +90,7 @@ Commit the three files on a branch and open a pull request: its **Checks** tab s
 | `days`              | `1`                               | Days after which Salesforce deletes the org by itself, 1 to 30                                                 |
 | `keep`              | `false`                           | `true` leaves the org there after the job, until its days are over                                             |
 | `fail-on-fork`      | `false`                           | `true` makes the step red for [a pull request that gets no org](#pull-requests-from-forks-and-from-dependabot) |
-| `sandforge-version` | `1.94.0`                          | The version of the `sandforge` npm package                                                                     |
+| `sandforge-version` | `1.95.0`                          | The version of the `sandforge` npm package                                                                     |
 | `sf-version`        | `2.162.7`                         | The Salesforce CLI to install when the runner has none                                                         |
 
 Both versions are exact ones: `latest` is refused, so that a run does today what it did yesterday.
