@@ -1,7 +1,5 @@
 # SandForge scratch org
 
-> **Not released yet.** There is no `v1` so far, and the workflow below does not run without it. The first release waits for a trial on a real Dev Hub.
-
 Gives each pull request a Salesforce scratch org that holds your metadata and the data your `sandforge.yaml` asks for, ready for your tests. The org is deleted at the end of the job, whether the tests pass, fail or are cancelled.
 
 Copy this whole file to `.github/workflows/scratch-org.yml` in the repository of your Salesforce project:
