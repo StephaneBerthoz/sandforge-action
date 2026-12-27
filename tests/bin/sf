@@ -72,8 +72,9 @@ if (command === 'org login jwt') {
   }
   world.sessions[flags['--username']] = { keyFile: file };
   writeWorld(world);
-  // Signed in, and cut before it could say so.
-  if (world.loginHangs) await new Promise(() => setInterval(() => {}, 1000));
+  // Signed in, and cut before it could say so. It ends on its own after a
+  // minute: no test waits for it, and nothing else would end it.
+  if (world.loginHangs) await new Promise(() => setTimeout(() => {}, 60_000));
   answer({ username: flags['--username'], orgId: '00D000000000001AAA', isDevHub: true });
 }
 
@@ -103,8 +104,8 @@ if (command === 'org create scratch') {
   world.orgs.push({ id: '2SR000000000001AAA', username, status: world.creation ?? 'Active' });
   writeWorld(world);
   if (world.creation === 'Creating') {
-    // Still polling the Dev Hub when the job is cut.
-    setInterval(() => {}, 1000);
+    // Still polling the Dev Hub when the job is cut, a minute at most.
+    setTimeout(() => {}, 60_000);
   } else {
     if (!existsSync(hub.keyFile)) refuse('JwtAuthError', `ENOENT: ${hub.keyFile}`);
     world.sessions[username] = { keyFile: hub.keyFile };
